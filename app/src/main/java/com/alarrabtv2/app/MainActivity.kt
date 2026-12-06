@@ -40,6 +40,13 @@ import java.net.URL
  */
 class MainActivity : Activity() {
 
+    // User-Agent نستخدمه فقط لاتصالات تشغيل الفيديو الفعلية (التحقق من التحويل
+    // + setDataSource نفسها) — تأكّد المستخدم إنه نفس الاشتراك اشتغل قبل
+    // بمشغّلات تانية على نفس الجهاز، فالاحتمال الأقوى إنه سيرفرات IPTV كثيرة
+    // بترفض User-Agent "غريب"/مولّد تلقائيًا كحماية من السرقة، وبتسمح بس لِـ
+    // User-Agent مشغّلات معروفة ومقبولة عالميًا — VLC أشهرهم وأكثرهم تساهلًا
+    private val STREAM_USER_AGENT = "VLC/3.0.18 LibVLC/3.0.18"
+
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
 
@@ -441,7 +448,7 @@ class MainActivity : Activity() {
                 c.readTimeout = 8000
                 c.instanceFollowRedirects = false
                 c.requestMethod = "HEAD"
-                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ALARRABTV2")
+                c.setRequestProperty("User-Agent", STREAM_USER_AGENT)
                 val code = try { c.responseCode } catch (t: Throwable) {
                     // بعض الخوادم ما بتدعم HEAD أصلًا (ترجع خطأ بدل كود تحويل) —
                     // بهالحالة نوقف المتابعة ونستخدم آخر رابط وصلنا له كما هو
@@ -527,8 +534,14 @@ class MainActivity : Activity() {
                 p.setDisplay(surfaceView.holder)
                 diagLog("startPlaybackNow(bg): resolving final URL (يتابع أي تحويل http->https يدويًا)")
                 val finalUrl = resolveFinalUrl(url)
-                diagLog("startPlaybackNow(bg): resolved final url=$finalUrl, calling setDataSource")
-                p.setDataSource(finalUrl)
+                // تأكد المستخدم إنه نفس هالاشتراك اشتغل تمام بمشغّلات تانية قبل — فالمشكلة
+                // مش بالجهاز ولا بالاشتراك. الفرق الوحيد الملموس بكودنا: setDataSource(String)
+                // بيستخدم الـ User-Agent الافتراضي لأندرويد ("stagefright/...")، وكثير سيرفرات
+                // IPTV بترفض أي اتصال بـ User-Agent "غريب" كحماية من السرقة، وبتسمح بس
+                // لـ User-Agent مشغّلات معروفة (VLC أشهرهم وأكثرهم قبولًا عالميًا). نمرّره هون
+                // صراحة بنفس طريقة setDataSource(Context, Uri, headers) بدل الطريقة الافتراضية.
+                diagLog("startPlaybackNow(bg): resolved final url=$finalUrl, calling setDataSource with explicit User-Agent")
+                p.setDataSource(this@MainActivity, android.net.Uri.parse(finalUrl), mapOf("User-Agent" to STREAM_USER_AGENT))
                 diagLog("startPlaybackNow(bg): setDataSource ok, prepareAsync")
                 p.prepareAsync()
                 diagLog("startPlaybackNow(bg): prepareAsync() returned ok (preparing in background)")
