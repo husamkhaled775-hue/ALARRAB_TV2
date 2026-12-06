@@ -4,11 +4,12 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.Surface
+import android.view.TextureView
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -31,7 +32,7 @@ import java.net.URL
  * يغطي: تحميل واجهة التطبيق (index.html) ضمن WebView، مع تمرير طلبات الشبكة
  * (Xtream/M3U) عبر التطبيق نفسه لتفادي قيود CORS، حفظ حتى 3 حسابات اشتراك
  * (Xtream أو M3U) بشكل مشفّر على الجهاز، ومشغّل فيديو أصلي (android.media.MediaPlayer
- * + SurfaceView — بعد أن تبيّن عبر سجلّ تشخيص داخل التطبيق أن مكتبة ExoPlayer/media3
+ * + TextureView — بعد أن تبيّن عبر سجلّ تشخيص داخل التطبيق أن مكتبة ExoPlayer/media3
  * كانت تُسبّب كراشًا أصليًا (native) فوريًا وصامتًا عند إنشائها على هذا الجهاز تحديدًا،
  * قبل حتى معرفة أي صيغة فيديو — MediaPlayer هو أقدم وأوسع واجهات أندرويد توافقًا مع
  * عتاد أجهزة Android TV الرخيصة/القديمة)
@@ -54,28 +55,34 @@ class MainActivity : Activity() {
     // مشغّل حقيقي يغطي الشاشة بالكامل فوق صفحة الويب (وليس عنصر <video> داخل
     // الصفحة)، لأن WebView بأندرويد ما بيدعم HLS (m3u8) ولا TS ولا MKV أصلًا
     // بعنصر <video> عادي — وهاي الصيغ هي الأشيع بسيرفرات Xtream الحقيقية.
-    private lateinit var surfaceView: SurfaceView
+    //
+    // TextureView بدل SurfaceView: طلب المستخدم (بفيديو مرجعي) لوحة تحكم HTML
+    // (اسم القناة/البرنامج/الدقة/أزرار) تظهر *فوق* الفيديو وهو شغّال — وهذا غير
+    // مدعوم بشكل موثوق مع SurfaceView (بيعمل "ثقب" بالشاشة بمعزل عن ترتيب الطبقات
+    // العادي لأندرويد)، بعكس TextureView يلي يترسم كنسيج GPU عادي ويندمج طبيعيًا
+    // مع أي عنصر View فوقه. ملاحظة أمانة فنية: هذا التبديل قد يزيد الحمل بالعرض
+    // شوي على أجهزة ضعيفة جدًا (TextureView أبطأ نظريًا من SurfaceView)، بس ما
+    // بيغيّر شي بخصوص سبب الكراش الأصلي يلي حلّيناه (كان بسبب ExoPlayer.Builder()
+    // نفسها، مش نوع الـ Surface) — لازم نتابع سجلّ التشخيص بعد هالتحديث للتأكد.
+    private lateinit var videoView: TextureView
+    private var videoSurface: Surface? = null
     private lateinit var playerTitleText: TextView
     private lateinit var playerErrorText: TextView
     private var mp: MediaPlayer? = null
     // الرابط/العنوان المطلوب تشغيله، يُستخدم فقط إذا استُدعي playVideo() قبل ما توصل
-    // الواجهة (Surface) لحالة "جاهزة" (surfaceCreated) — نأجّل التشغيل الفعلي لتلك اللحظة
+    // الواجهة (Surface) لحالة "جاهزة" (onSurfaceTextureAvailable) — نأجّل التشغيل
+    // الفعلي لتلك اللحظة
     private var pendingUrl: String? = null
     private var pendingTitle: String = ""
     private var surfaceReady = false
     // يتزايد مع كل طلب تشغيل جديد (تبديل قناة سريع مثلًا) — يمنع أن نجلس أصلًا
     // على مشغّل "قديم" انتهى تحضيره بخيط خلفي بعد ما المستخدم كان خلص وانتقل لغيره
     private var playReqId = 0L
-    // playerVisible: هل مشغّل الفيديو هو الطبقة الظاهرة/المتحكّمة حاليًا (صفحة
-    // الويب مخفية خلفه)؟ هاد الفلاغ هو يلي يقرر توجيه مفاتيح الريموت وزر "رجوع".
-    private var playerVisible = false
-    // playerActive: هل في جلسة تشغيل فعلية شغّالة بالخلفية (حتى لو مخفية مؤقتًا
-    // لإظهار لوحة تبديل القنوات مثلًا)؟
+    // playerActive: هل في جلسة تشغيل فعلية شغّالة (الفيديو ظاهر تحت صفحة الويب)؟
+    // صفحة الويب (WebView) بقت ظاهرة ومركّزة طول الوقت الآن (حتى أثناء التشغيل)،
+    // فكل التنقّل بالريموت بيوصل لها مباشرة متل أي شاشة ثانية بالتطبيق — هي يلي
+    // قررت تفتح لوحة تبديل القنوات أو تطفي المشغّل عبر Native.stopVideo().
     private var playerActive = false
-    // إذا كانت true، بنبعث أيضًا حدث "رجوع" لصفحة الويب بعد إغلاق المشغّل (مهم
-    // لشاشة البث المباشر يلي عندها لوحة JS خاصة لازم تنغلق بنفس اللحظة). لشاشة
-    // تفاصيل الفيلم ما في داعي (الصفحة أصلًا ما تغيّرت حالتها لما بدأ التشغيل).
-    private var notifyBackToJs = false
 
     private val plain by lazy { getSharedPreferences("plain", Context.MODE_PRIVATE) }
     private val prefs: SharedPreferences by lazy {
@@ -112,10 +119,8 @@ class MainActivity : Activity() {
 
     private fun showCrashMessage(t: Throwable) {
         try {
-            playerVisible = false
             playerActive = false
-            surfaceView.visibility = View.GONE
-            web.visibility = View.VISIBLE
+            videoView.visibility = View.GONE
             web.requestFocus()
             val msg = (t.javaClass.simpleName + ": " + (t.message ?: "")).take(500)
             playerErrorText.text = msg
@@ -136,24 +141,18 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         root.isFocusable = false
         root.isFocusableInTouchMode = false
-        web = WebView(this)
-        // بدون هذا، أجهزة الأندرويد TV كثير منها بتعتبر الريموت مجرد "تنقّل تركيز" بين
-        // عناصر View (focus navigation) بدل ما توصل كأحداث ضغط مفاتيح حقيقية لصفحة الويب —
-        // وهذا بالضبط سبب مشكلة "الريموت ما يشتغل والماوس بس يشتغل"
-        web.isFocusable = true
-        web.isFocusableInTouchMode = true
-        root.addView(web, FrameLayout.LayoutParams(-1, -1))
 
-        // طبقة مشغّل الفيديو الأصلي — تُضاف فوق WebView لكن تبقى مخفية (GONE)
-        // لحد ما تُستدعى Native.playVideo() من صفحة الويب (زر "مشاهدة" أو فتح قناة)
-        surfaceView = SurfaceView(this).apply {
-            isFocusable = true
-            isFocusableInTouchMode = true
+        // طبقة الفيديو الأصلي تُضاف أولًا (أسفل)، وصفحة الويب تُضاف بعدها (فوق)
+        // بخلفية شفّافة — حتى تقدر لوحة تحكم المشغّل (HTML) تترسم فوق الفيديو
+        // وهو شغّال، بدل ما تغطّيه بالكامل متل قبل (انظر تعليق videoView بالأعلى)
+        videoView = TextureView(this).apply {
+            isFocusable = false
             visibility = View.GONE
         }
-        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                diagLog("surfaceCreated")
+        videoView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                diagLog("onSurfaceTextureAvailable")
+                videoSurface = Surface(st)
                 surfaceReady = true
                 val url = pendingUrl
                 if (url != null) {
@@ -161,13 +160,24 @@ class MainActivity : Activity() {
                     startPlaybackNow(url, pendingTitle)
                 }
             }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {}
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
-                diagLog("surfaceDestroyed")
+            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                diagLog("onSurfaceTextureDestroyed")
                 surfaceReady = false
+                videoSurface = null
+                return true
             }
-        })
-        root.addView(surfaceView, FrameLayout.LayoutParams(-1, -1))
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+        }
+        root.addView(videoView, FrameLayout.LayoutParams(-1, -1))
+
+        web = WebView(this)
+        // بدون هذا، أجهزة الأندرويد TV كثير منها بتعتبر الريموت مجرد "تنقّل تركيز" بين
+        // عناصر View (focus navigation) بدل ما توصل كأحداث ضغط مفاتيح حقيقية لصفحة الويب —
+        // وهذا بالضبط سبب مشكلة "الريموت ما يشتغل والماوس بس يشتغل"
+        web.isFocusable = true
+        web.isFocusableInTouchMode = true
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
 
         playerTitleText = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt())
@@ -199,7 +209,10 @@ class MainActivity : Activity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             textZoom = 100
         }
-        web.setBackgroundColor(0xFF000000.toInt())
+        // شفّاف حتى يظهر فيديو المشغّل الأصلي (videoView، تحتها بترتيب الطبقات)
+        // من خلال منطقة #liveplayer بصفحة index.html (شفّافة الآن بالـCSS)، بينما
+        // كل شاشة ثانية بالتطبيق محفوظة بخلفية معتمة حقيقية (html,body{background:var(--bg)})
+        web.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         web.webViewClient = object : WebViewClient() {
             // يمرّر طلبات الشبكة (Xtream API / ملفات M3U) عبر التطبيق نفسه بدون قيود CORS
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -267,12 +280,12 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { hideBars(); if (playerVisible) surfaceView.requestFocus() else web.requestFocus() }
+        if (hasFocus) { hideBars(); web.requestFocus() }
     }
 
     override fun onResume() {
         super.onResume()
-        if (playerVisible) surfaceView.requestFocus() else web.requestFocus()
+        web.requestFocus()
     }
 
     override fun onPause() {
@@ -295,16 +308,11 @@ class MainActivity : Activity() {
         "Object.defineProperty(ev,'keyCode',{get:function(){return 4}});document.dispatchEvent(ev);})();"
 
     override fun onBackPressed() {
-        // إذا مشغّل الفيديو الأصلي هو الطبقة الظاهرة حاليًا (مو لوحة تبديل القنوات
-        // مثلًا، لأنها بتخفي المشغّل مؤقتًا)، أول ضغطة "رجوع" تطفي الفيديو وترجّع
-        // صفحة الويب كما كانت بالضبط — وإذا كانت شاشة بث مباشر (notifyBackToJs=true)
-        // منبعث كمان حدث "رجوع" JS حتى تغلق لوحتها الخاصة (#liveplayer) بنفس اللحظة.
-        if (playerVisible) {
-            val shouldNotify = notifyBackToJs
-            closePlayer()
-            if (shouldNotify) web.evaluateJavascript(backKeyJs, null)
-            return
-        }
+        // صفحة الويب ظاهرة ومركّزة طول الوقت الآن (حتى أثناء تشغيل الفيديو، يلي
+        // بيترسم تحتها)، فزر "رجوع" دايمًا بس بيولّد ضغطة Backspace حقيقية جوا
+        // الصفحة، وآلية keydown/isBackKey() الموجودة أصلًا بـindex.html هي يلي
+        // بتقرر شو تسوي فيها (تغلق لوحة تبديل القنوات، أو تطفي المشغّل عبر
+        // Native.stopVideo()، أو ترجع لشاشة سابقة... إلخ).
         web.evaluateJavascript(backKeyJs, null)
     }
 
@@ -313,13 +321,6 @@ class MainActivity : Activity() {
     // هذا هو السبب الشائع لمشكلة "الريموت ما يستجيب وبس الماوس يشتغل" بأجهزة Android TV.
     // زر "رجوع" ما ضمّيناه هون عمدًا، لأنه إله مسار خاص بأندرويد (onBackPressed) تركناه كما هو.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        // إذا مشغّل الفيديو هو الطبقة الظاهرة، نسيب أندرويد يوجّه المفتاح بشكل
-        // طبيعي للعنصر يلي يملك التركيز حاليًا (أزرار تحكم المشغّل القياسية
-        // play/pause/rewind/forward) — تمامًا متل أي شاشة أندرويد عادية، بدون
-        // أي توجيه يدوي لـ WebView متل ما نسوي بباقي شاشات التطبيق.
-        if (playerVisible) {
-            return super.dispatchKeyEvent(event)
-        }
         when (event.keyCode) {
             android.view.KeyEvent.KEYCODE_DPAD_UP,
             android.view.KeyEvent.KEYCODE_DPAD_DOWN,
@@ -349,11 +350,8 @@ class MainActivity : Activity() {
 
     private fun sendSyntheticDpad(keyCode: Int) {
         val now = android.os.SystemClock.uptimeMillis()
-        // لما يكون مشغّل الفيديو ظاهر، نوجّه ضغطة السهم الاصطناعية لنفس العنصر
-        // يلي يملك التركيز حاليًا (زر تحكم بالمشغّل) بدل ما نفرضها دايمًا على WebView
-        val target: View = if (playerVisible) (currentFocus ?: surfaceView) else web
-        target.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
-        target.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
+        web.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
+        web.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
     }
 
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
@@ -427,7 +425,7 @@ class MainActivity : Activity() {
         mp = null
         if (old == null) return
         Thread {
-            try { old.setDisplay(null) } catch (ignored: Throwable) { }
+            try { old.setSurface(null) } catch (ignored: Throwable) { }
             try { old.reset() } catch (ignored: Throwable) { }
             try { old.release() } catch (ignored: Throwable) { }
         }.start()
@@ -485,8 +483,8 @@ class MainActivity : Activity() {
         return target
     }
 
-    // تُستدعى فقط لما تكون الـ Surface جاهزة فعليًا (بعد surfaceCreated)، لأن
-    // MediaPlayer.setDisplay() يحتاج Surface حقيقية موجودة مسبقًا.
+    // تُستدعى فقط لما تكون الـ Surface جاهزة فعليًا (بعد onSurfaceTextureAvailable)، لأن
+    // MediaPlayer.setSurface() يحتاج Surface حقيقية موجودة مسبقًا.
     //
     // مهم جدًا: setDataSource(url) لرابط شبكة ممكن يعمل اتصال (DNS + فتح اتصال
     // HTTP أولي) بشكل متزامن (blocking) — وإذا صار هذا على الخيط الرئيسي (UI
@@ -526,6 +524,21 @@ class MainActivity : Activity() {
                     runOnUiThread { playerErrorText.visibility = View.GONE }
                     try { it.start() } catch (t: Throwable) { diagLog("MediaPlayer.start() threw: ${t.message}") }
                 }
+                // دقة الفيديو الفعلية (لِشارة "WxH" بلوحة التحكم بصفحة الويب، حرفيًا متل
+                // الفيديو المرجعي) — القيمة الوحيدة الموثوقة اللي MediaPlayer فعلًا
+                // بيوفّرها بشكل قياسي؛ معدّل الإطارات (FPS) ما إله واجهة برمجية مباشرة
+                // بـMediaPlayer، فما منعرضه إلا لو قدرنا نقرأه من meta-data الملف نفسه
+                // (انظر resolveTrackFps) — تجنّبًا لعرض رقم مخمّن وغير حقيقي.
+                p.setOnVideoSizeChangedListener { _, w, h ->
+                    if (w > 0 && h > 0) {
+                        runOnUiThread {
+                            web.evaluateJavascript(
+                                "(function(){ if(typeof onNativeVideoInfo==='function') onNativeVideoInfo(" + w + "," + h + "); })();",
+                                null
+                            )
+                        }
+                    }
+                }
                 // حارس زمني: لو خلال 15 ثانية ما وصل أي حدث (لا onPrepared ولا onError) —
                 // يعني السيرفر ما عم يرد نهائيًا (مثلًا تحويل http/https ما انحل، أو
                 // الرابط معلّق) — نوري رسالة بدل ما يضل المستخدم يحدّق بشاشة سودة بدون تفسير
@@ -538,8 +551,9 @@ class MainActivity : Activity() {
                         diagLog("startPlaybackNow: TIMEOUT after 15s with no onPrepared/onError — server not responding")
                     }
                 }, 15000)
-                diagLog("startPlaybackNow(bg): setDisplay")
-                p.setDisplay(surfaceView.holder)
+                diagLog("startPlaybackNow(bg): setSurface")
+                val sf = videoSurface
+                if (sf != null) p.setSurface(sf) else diagLog("startPlaybackNow(bg): WARNING videoSurface is null")
                 diagLog("startPlaybackNow(bg): resolving final URL (يتابع أي تحويل http->https يدويًا)")
                 val finalUrl = resolveFinalUrl(url)
                 // تأكد المستخدم إنه نفس هالاشتراك اشتغل تمام بمشغّلات تانية قبل — فالمشكلة
@@ -572,20 +586,15 @@ class MainActivity : Activity() {
         diagLog("openPlayer: called, url=$url")
         if (url.isBlank()) { diagLog("openPlayer: blank url, aborting"); return }
         try {
-            notifyBackToJs = notifyJs
             playerErrorText.visibility = View.GONE
-            playerTitleText.text = title
-            playerTitleText.visibility = View.VISIBLE
-            surfaceView.visibility = View.VISIBLE
-            web.visibility = View.GONE
-            playerVisible = true
+            videoView.visibility = View.VISIBLE
             playerActive = true
             diagLog("openPlayer: requesting focus, surfaceReady=$surfaceReady")
-            surfaceView.requestFocus()
+            web.requestFocus()
             if (surfaceReady) {
                 startPlaybackNow(url, title)
             } else {
-                diagLog("openPlayer: surface not ready yet, deferring to surfaceCreated()")
+                diagLog("openPlayer: surface not ready yet, deferring to onSurfaceTextureAvailable()")
                 pendingUrl = url
                 pendingTitle = title
             }
@@ -598,48 +607,21 @@ class MainActivity : Activity() {
         }
     }
 
-    // يُستخدم لإخفاء/إظهار المشغّل مؤقتًا (مثلًا عند فتح لوحة تبديل القنوات فوقه)
-    // بدون إيقاف التشغيل فعليًا — البث يستمر بالخلفية، فقط العرض يتبدّل
-    private fun setPlayerOverlay(show: Boolean) {
-        try {
-            if (!playerActive) return
-            if (show) {
-                surfaceView.visibility = View.VISIBLE
-                playerTitleText.visibility = View.VISIBLE
-                web.visibility = View.GONE
-                playerVisible = true
-                surfaceView.requestFocus()
-            } else {
-                surfaceView.visibility = View.GONE
-                playerTitleText.visibility = View.GONE
-                web.visibility = View.VISIBLE
-                playerVisible = false
-                web.requestFocus()
-            }
-        } catch (t: Throwable) {
-            android.util.Log.e("ALARRABTV2_PLAYER", "setPlayerOverlay failed", t)
-            showCrashMessage(t)
-        }
-    }
-
     private fun closePlayer() {
         try {
             pendingUrl = null
             releasePlayerQuiet()
-            surfaceView.visibility = View.GONE
-            playerTitleText.visibility = View.GONE
+            videoView.visibility = View.GONE
             playerErrorText.visibility = View.GONE
-            web.visibility = View.VISIBLE
-            playerVisible = false
             playerActive = false
-            web.requestFocus()
         } catch (t: Throwable) {
             android.util.Log.e("ALARRABTV2_PLAYER", "closePlayer failed", t)
-            playerVisible = false
             playerActive = false
-            web.visibility = View.VISIBLE
         }
     }
+
+    private fun pausePlayer() { try { mp?.pause() } catch (ignored: Throwable) { } }
+    private fun resumePlayer() { try { mp?.start() } catch (ignored: Throwable) { } }
 
     // ---------------- جسر الجافاسكربت ----------------
     inner class Bridge {
@@ -687,14 +669,20 @@ class MainActivity : Activity() {
         fun playVideo(url: String, title: String, notifyBack: Boolean) {
             runOnUiThread { openPlayer(url, title, notifyBack) }
         }
+        // لم تعد مستخدمة فعليًا — صفحة الويب (ولوحة تبديل القنوات) صارت تترسم فوق
+        // الفيديو مباشرة بدل ما تحتاج تخفيه وتظهره (انظر تعليق videoView بالأعلى).
+        // أبقيناها بلا أي تأثير (no-op) فقط حتى ما تكسر استدعاء JS قديم محتمل.
         @JavascriptInterface
-        fun setPlayerOverlayVisible(visible: Boolean) {
-            runOnUiThread { setPlayerOverlay(visible) }
-        }
+        fun setPlayerOverlayVisible(visible: Boolean) { }
         @JavascriptInterface
         fun stopVideo() {
             runOnUiThread { closePlayer() }
         }
+        // تحكّم تشغيل/إيقاف مؤقت — لزر Play/Pause بلوحة التحكم الجديدة فوق الفيديو
+        @JavascriptInterface
+        fun pauseVideo() { runOnUiThread { pausePlayer() } }
+        @JavascriptInterface
+        fun resumeVideo() { runOnUiThread { resumePlayer() } }
 
         // يُستخدم من Settings -> "سجلّ تشخيص التشغيل" لعرض آخر خطوات محاولة
         // تشغيل الفيديو — حتى نعرف أين توقف التطبيق بالضبط عند أي كراش
