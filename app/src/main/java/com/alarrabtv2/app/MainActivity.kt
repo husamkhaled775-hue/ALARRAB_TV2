@@ -418,11 +418,19 @@ class MainActivity : Activity() {
     }
 
     // ---------------- دوال التحكم بمشغّل الفيديو الأصلي (MediaPlayer) ----------------
+    // إيقاف/تحرير مشغّل شغّال فعليًا على بث مباشر (reset/release) ممكن ياخد
+    // وقت ملموس (قطع اتصال الشبكة، تحرير الـ codec...) — وتبيّن إنه كان بيصير
+    // على الخيط الرئيسي، فيجمّد زر "رجوع"/تبديل القناة لثوانٍ قبل ما يستجيب.
+    // ننقل التحرير الفعلي لخيط خلفي منفصل (fire-and-forget) بدل ما ننتظره.
     private fun releasePlayerQuiet() {
-        try { mp?.setDisplay(null) } catch (ignored: Throwable) { }
-        try { mp?.reset() } catch (ignored: Throwable) { }
-        try { mp?.release() } catch (ignored: Throwable) { }
+        val old = mp
         mp = null
+        if (old == null) return
+        Thread {
+            try { old.setDisplay(null) } catch (ignored: Throwable) { }
+            try { old.reset() } catch (ignored: Throwable) { }
+            try { old.release() } catch (ignored: Throwable) { }
+        }.start()
     }
 
     // نفس مشكلة التحويل (redirect) http<->https اللي صلّحناها يدويًا لبروكسي
