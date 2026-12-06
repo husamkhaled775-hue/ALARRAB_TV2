@@ -423,6 +423,14 @@ class MainActivity : Activity() {
     // مكدّس الشبكة الداخلي لـ MediaPlayer ما بيتابعها بشكل موثوق أحيانًا، فبيضل
     // "يحمّل" بصمت بدون أي خطأ وبدون أي صورة أبدًا. نحلّ الرابط النهائي يدويًا
     // قبل ما نعطيه لـ MediaPlayer، بنفس أسلوب shouldInterceptRequest بالضبط.
+    // سجلّ التشخيص كشف إنه رابط البث النهائي (بعد التحويل) يحتوي رمز طويل يشبه
+    // "توكن" دخول لمرة/جلسة واحدة (live/play/<token>/...) — وإنه MediaPlayer
+    // بيفشل بخطأ اتصال عام (MEDIA_ERROR_SYSTEM) مباشرة بعد ما إحنا تحققنا من هذا
+    // الرابط بأنفسنا بطلب GET كامل. الاحتمال الأرجح: اتصالنا نحن (للتحقق من
+    // التحويل) كان أصلًا "يستهلك" الجلسة/التوكن ذو الاستخدام الواحد قبل ما يوصل
+    // MediaPlayer يعمل اتصاله الخاص على نفس الرابط بالضبط — فيترفض كمحاولة ثانية.
+    // الحل: نستخدم HEAD (بدون تنزيل أي محتوى فعلي) بدل GET، لأن أغلب خوادم البث
+    // بترد عليه بدون ما تعتبره "بدء مشاهدة" فعلي يستهلك الجلسة.
     private fun resolveFinalUrl(urlStr: String): String {
         var target = urlStr
         var redirects = 0
@@ -432,8 +440,15 @@ class MainActivity : Activity() {
                 c.connectTimeout = 8000
                 c.readTimeout = 8000
                 c.instanceFollowRedirects = false
+                c.requestMethod = "HEAD"
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ALARRABTV2")
-                val code = c.responseCode
+                val code = try { c.responseCode } catch (t: Throwable) {
+                    // بعض الخوادم ما بتدعم HEAD أصلًا (ترجع خطأ بدل كود تحويل) —
+                    // بهالحالة نوقف المتابعة ونستخدم آخر رابط وصلنا له كما هو
+                    diagLog("resolveFinalUrl: HEAD failed on $target (${t.message}), stopping here")
+                    c.disconnect()
+                    break
+                }
                 if (code in 300..399) {
                     val loc = c.getHeaderField("Location")
                     c.disconnect()
@@ -445,6 +460,7 @@ class MainActivity : Activity() {
                     continue
                 }
                 c.disconnect()
+                diagLog("resolveFinalUrl: final response code=$code (not a redirect), using this url as-is")
                 break
             }
         } catch (t: Throwable) {
@@ -469,6 +485,9 @@ class MainActivity : Activity() {
         releasePlayerQuiet()
         playReqId++
         val myReqId = playReqId
+        // "prepared" هون معناها الفعلي "انحسم أمر هذا الطلب" (نجح أو فشل بخطأ واضح)،
+        // مش حرفيًا "جهز للتشغيل" فقط — حتى حارس الـ15 ثانية ما يطلع رسالة "ما في
+        // ردّ" مربكة فوق رسالة خطأ حقيقية ظهرت أصلًا قبلها
         var prepared = false
         Thread {
             try {
@@ -479,6 +498,7 @@ class MainActivity : Activity() {
                     // خطأ حقيقي بالتشغيل (رابط خاطئ، صيغة غير مدعومة، فشل اتصال بالسيرفر...)
                     // — نوريه حرفيًا للمستخدم بدل ما نخفيه، هاد تشخيص مهم جدًا لمشاكل السيرفر
                     diagLog("MediaPlayer.onError: what=$what extra=$extra")
+                    prepared = true
                     runOnUiThread {
                         playerErrorText.text = "Playback error (what=$what, extra=$extra)"
                         playerErrorText.visibility = View.VISIBLE
