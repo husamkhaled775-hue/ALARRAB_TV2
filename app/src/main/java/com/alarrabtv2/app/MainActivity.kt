@@ -475,6 +475,16 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun saveSettings(json: String) { putS("app_settings", json) }
 
+        // يُستخدم من Settings -> "التحقق من تحديث" لمقارنة رقم نسخة هاد التنصيب
+        // مع رقم آخر نسخة منشورة على GitHub Releases (الوسم/tag نفسه = رقم النسخة)
+        @JavascriptInterface
+        fun getAppVersionCode(): Long {
+            return try {
+                val pi = packageManager.getPackageInfo(packageName, 0)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else pi.versionCode.toLong()
+            } catch (e: Exception) { 0L }
+        }
+
         // استدعاءات JS تصل على خيط خلفي (ليس خيط الواجهة الرئيسي)، فلازم
         // runOnUiThread لأي تعديل على Views
         @JavascriptInterface

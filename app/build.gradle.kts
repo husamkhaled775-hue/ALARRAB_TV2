@@ -9,8 +9,12 @@ android {
         applicationId = "com.alarrabtv2.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        // رقم النسخة يجي من CI (رقم تشغيلة GitHub Actions) حتى يزيد تلقائيًا بكل بناء
+        // ويقدر التطبيق يقارن نفسه بآخر نسخة منشورة (ميزة "التحقق من تحديث" بالإعدادات).
+        // ببناء محلي عادي (بدون تمرير الخاصية)، يضل 1 كما كان.
+        val ciVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+        versionCode = ciVersionCode
+        versionName = "1.0.$ciVersionCode"
     }
     buildTypes {
         release {

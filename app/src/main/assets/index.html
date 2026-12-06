@@ -897,6 +897,9 @@ const STR = {
     hide_prefix_title:'Hide channel name prefix', hide_prefix_desc:'Hide the country prefix from the channel name (e.g. "AR: MBC" becomes just "MBC")',
     prefix_hidden:'Channel name prefix hidden', prefix_shown:'Channel name prefix shown',
     refresh_content_title:'Refresh content now', refresh_content_desc:'Refreshes movies/series/channels from the server right now',
+    check_update_title:'Check for app update', check_update_desc:'Checks if a newer build is published and opens it for download',
+    checking_update:'Checking for updates…', update_available_toast:'A new version is available — opening download…',
+    up_to_date_toast:'You already have the latest version', update_check_failed:'Could not check for updates right now',
     refreshing_all:'Refreshing all content...',
     auto_refresh_note:'Scheduled background auto-refresh (frequency / every night) needs a process running even while the app is closed — not available inside a plain WebView without a dedicated Android service, so it was left off this round.',
     clear_epg_title:'Clear EPG cache', clear_epg_desc:'Clears the cached program guide for all channels and re-fetches it when needed',
@@ -959,6 +962,9 @@ const STR = {
     hide_prefix_title:'إخفاء بادئة اسم القناة', hide_prefix_desc:'إخفاء بادئة الدولة من اسم القناة (مثال: AR: ميوس اسمها فقط)',
     prefix_hidden:'تم إخفاء بادئة اسم القناة', prefix_shown:'تم إظهار بادئة اسم القناة',
     refresh_content_title:'تحديث المحتوى الآن', refresh_content_desc:'يحدّث الأفلام/المسلسلات/القنوات من السيرفر فورًا',
+    check_update_title:'التحقق من تحديث للتطبيق', check_update_desc:'يتحقق هل في نسخة أحدث منشورة ويفتحها للتحميل',
+    checking_update:'جاري التحقق من وجود تحديث…', update_available_toast:'في نسخة جديدة — جاري فتح التحميل…',
+    up_to_date_toast:'عندك آخر نسخة أصلًا', update_check_failed:'ما قدرت أتحقق من التحديث هلأ',
     refreshing_all:'جاري تحديث كل المحتوى...',
     auto_refresh_note:'جدولة التحديث التلقائي الدوري (Auto refresh frequency / Every night) بتحتاج عملية تشتغل بالخلفية حتى لو التطبيق مقفول — مش متاحة ضمن WebView عادي بدون خدمة Android مخصصة، فتركناها غير مفعّلة بهذي الجولة.',
     clear_epg_title:'مسح ذاكرة دليل البرامج', clear_epg_desc:'يمسح دليل البرامج المحفوظ مؤقتًا لكل القنوات ويطلبه من جديد عند الحاجة',
@@ -2013,8 +2019,30 @@ function renderSetContentGuide(wrap){
   ]);
 }
 
+// رابط الـ Release العام لمستودع المشروع — المستودع عام (Public) خصيصًا حتى يقدر
+// هاد الطلب يوصله بدون أي توكن/مفتاح مدمج بالتطبيق (كود المصدر نفسه ما فيه أي سر؛
+// بيانات اشتراك المستخدم تنكتب وقت التشغيل فقط وما تنخزن أبدًا بالكود المنشور)
+const UPDATE_CHECK_URL = 'https://api.github.com/repos/husamkhaled775-hue/ALARRAB_TV2/releases/latest';
+async function checkForAppUpdate(){
+  if(!NAT){ toast(t('update_check_failed')); return; }
+  toast(t('checking_update'));
+  try{
+    const r = await fetch(px(UPDATE_CHECK_URL)).then(r=>r.json());
+    const latestCode = parseInt(r.tag_name, 10) || 0;
+    const asset = (r.assets||[]).find(a=>/\.apk$/i.test(a.name));
+    const myCode = +(Native.getAppVersionCode ? Native.getAppVersionCode() : 0) || 0;
+    if(latestCode > myCode && asset){
+      toast(t('update_available_toast'));
+      Native.openUrl(asset.browser_download_url);
+    } else {
+      toast(t('up_to_date_toast'));
+    }
+  }catch(e){ toast(t('update_check_failed')); }
+}
+
 function renderSetGeneral(wrap){
   renderSetItems([
+    itemRow('refresh', t('check_update_title'), t('check_update_desc'), '', checkForAppUpdate),
     itemRow('trash', t('clear_epg_title'), t('clear_epg_desc'), '', ()=>{
       (CAT.live||[]).forEach(c=>{ delete c._epg; });
       toast(t('epg_cache_cleared'));
