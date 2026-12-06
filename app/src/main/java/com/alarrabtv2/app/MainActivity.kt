@@ -56,6 +56,9 @@ class MainActivity : Activity() {
     private var pendingUrl: String? = null
     private var pendingTitle: String = ""
     private var surfaceReady = false
+    // يتزايد مع كل طلب تشغيل جديد (تبديل قناة سريع مثلًا) — يمنع أن نجلس أصلًا
+    // على مشغّل "قديم" انتهى تحضيره بخيط خلفي بعد ما المستخدم كان خلص وانتقل لغيره
+    private var playReqId = 0L
     // playerVisible: هل مشغّل الفيديو هو الطبقة الظاهرة/المتحكّمة حاليًا (صفحة
     // الويب مخفية خلفه)؟ هاد الفلاغ هو يلي يقرر توجيه مفاتيح الريموت وزر "رجوع".
     private var playerVisible = false
@@ -404,42 +407,60 @@ class MainActivity : Activity() {
     }
 
     // تُستدعى فقط لما تكون الـ Surface جاهزة فعليًا (بعد surfaceCreated)، لأن
-    // MediaPlayer.setDisplay() يحتاج Surface حقيقية موجودة مسبقًا
+    // MediaPlayer.setDisplay() يحتاج Surface حقيقية موجودة مسبقًا.
+    //
+    // مهم جدًا: setDataSource(url) لرابط شبكة ممكن يعمل اتصال (DNS + فتح اتصال
+    // HTTP أولي) بشكل متزامن (blocking) — وإذا صار هذا على الخيط الرئيسي (UI
+    // thread) وطوّل السيرفر بالرد، أندرويد يعتبرها "التطبيق ما بيستجيب" (ANR)
+    // ويقفل التطبيق (أحيانًا بصمت على أجهزة TV بدون أي Dialog) — بالضبط عرض
+    // "يعلّق ثواني ثم يطلع". لذلك ننقل كل هذا لخيط خلفي منفصل. ملاحظة: MediaPlayer
+    // تلقائيًا بيبعت كل الأحداث (onPrepared/onError) على خيط الواجهة الرئيسي حتى
+    // لو أنشأناه من خيط خلفي بلا Looper خاص فيه (هذا سلوك موثّق بمكتبة أندرويد).
     private fun startPlaybackNow(url: String, title: String) {
         diagLog("startPlaybackNow: start, url=$url")
-        try {
-            releasePlayerQuiet()
-            diagLog("startPlaybackNow: creating MediaPlayer()")
-            val p = MediaPlayer()
-            diagLog("startPlaybackNow: MediaPlayer() created ok")
-            p.setOnErrorListener { _, what, extra ->
-                // خطأ حقيقي بالتشغيل (رابط خاطئ، صيغة غير مدعومة، فشل اتصال بالسيرفر...)
-                // — نوريه حرفيًا للمستخدم بدل ما نخفيه، هاد تشخيص مهم جدًا لمشاكل السيرفر
-                diagLog("MediaPlayer.onError: what=$what extra=$extra")
-                runOnUiThread {
-                    playerErrorText.text = "Playback error (what=$what, extra=$extra)"
-                    playerErrorText.visibility = View.VISIBLE
+        releasePlayerQuiet()
+        playReqId++
+        val myReqId = playReqId
+        Thread {
+            try {
+                diagLog("startPlaybackNow(bg): creating MediaPlayer()")
+                val p = MediaPlayer()
+                diagLog("startPlaybackNow(bg): MediaPlayer() created ok")
+                p.setOnErrorListener { _, what, extra ->
+                    // خطأ حقيقي بالتشغيل (رابط خاطئ، صيغة غير مدعومة، فشل اتصال بالسيرفر...)
+                    // — نوريه حرفيًا للمستخدم بدل ما نخفيه، هاد تشخيص مهم جدًا لمشاكل السيرفر
+                    diagLog("MediaPlayer.onError: what=$what extra=$extra")
+                    runOnUiThread {
+                        playerErrorText.text = "Playback error (what=$what, extra=$extra)"
+                        playerErrorText.visibility = View.VISIBLE
+                    }
+                    true
                 }
-                true
+                p.setOnPreparedListener {
+                    diagLog("MediaPlayer.onPrepared")
+                    runOnUiThread { playerErrorText.visibility = View.GONE }
+                    try { it.start() } catch (t: Throwable) { diagLog("MediaPlayer.start() threw: ${t.message}") }
+                }
+                diagLog("startPlaybackNow(bg): setDisplay")
+                p.setDisplay(surfaceView.holder)
+                diagLog("startPlaybackNow(bg): setDisplay ok, setDataSource (قد يحتاج ثوانٍ لاتصال الشبكة)")
+                p.setDataSource(url)
+                diagLog("startPlaybackNow(bg): setDataSource ok, prepareAsync")
+                p.prepareAsync()
+                diagLog("startPlaybackNow(bg): prepareAsync() returned ok (preparing in background)")
+                if (myReqId == playReqId) {
+                    mp = p
+                } else {
+                    // المستخدم بدّل لقناة/فيديو ثاني وهذا الطلب صار قديم — نتخلص منه بهدوء
+                    diagLog("startPlaybackNow(bg): superseded by a newer request, releasing")
+                    try { p.release() } catch (ignored: Throwable) { }
+                }
+            } catch (t: Throwable) {
+                diagLog("startPlaybackNow(bg): EXCEPTION CAUGHT: ${t.javaClass.simpleName}: ${t.message}")
+                android.util.Log.e("ALARRABTV2_PLAYER", "startPlaybackNow failed", t)
+                runOnUiThread { showCrashMessage(t) }
             }
-            p.setOnPreparedListener {
-                diagLog("MediaPlayer.onPrepared")
-                playerErrorText.visibility = View.GONE
-                try { it.start() } catch (t: Throwable) { diagLog("MediaPlayer.start() threw: ${t.message}") }
-            }
-            diagLog("startPlaybackNow: setDisplay")
-            p.setDisplay(surfaceView.holder)
-            diagLog("startPlaybackNow: setDisplay ok, setDataSource")
-            p.setDataSource(url)
-            diagLog("startPlaybackNow: setDataSource ok, prepareAsync")
-            p.prepareAsync()
-            diagLog("startPlaybackNow: prepareAsync() returned ok (preparing in background)")
-            mp = p
-        } catch (t: Throwable) {
-            diagLog("startPlaybackNow: EXCEPTION CAUGHT: ${t.javaClass.simpleName}: ${t.message}")
-            android.util.Log.e("ALARRABTV2_PLAYER", "startPlaybackNow failed", t)
-            showCrashMessage(t)
-        }
+        }.start()
     }
 
     private fun openPlayer(url: String, title: String, notifyJs: Boolean) {
