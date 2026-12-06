@@ -406,6 +406,42 @@ class MainActivity : Activity() {
         mp = null
     }
 
+    // نفس مشكلة التحويل (redirect) http<->https اللي صلّحناها يدويًا لبروكسي
+    // WebView (شائعة جدًا بسيرفرات Xtream وراها Cloudflare/بروكسي عكسي) —
+    // مكدّس الشبكة الداخلي لـ MediaPlayer ما بيتابعها بشكل موثوق أحيانًا، فبيضل
+    // "يحمّل" بصمت بدون أي خطأ وبدون أي صورة أبدًا. نحلّ الرابط النهائي يدويًا
+    // قبل ما نعطيه لـ MediaPlayer، بنفس أسلوب shouldInterceptRequest بالضبط.
+    private fun resolveFinalUrl(urlStr: String): String {
+        var target = urlStr
+        var redirects = 0
+        try {
+            while (redirects < 6) {
+                val c = URL(target).openConnection() as HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 8000
+                c.instanceFollowRedirects = false
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ALARRABTV2")
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val loc = c.getHeaderField("Location")
+                    c.disconnect()
+                    if (loc.isNullOrEmpty()) break
+                    target = if (loc.startsWith("http://") || loc.startsWith("https://")) loc
+                              else URL(URL(target), loc).toString()
+                    redirects++
+                    diagLog("resolveFinalUrl: redirect ($code) -> $target")
+                    continue
+                }
+                c.disconnect()
+                break
+            }
+        } catch (t: Throwable) {
+            diagLog("resolveFinalUrl: failed (${t.message}), using original url as-is")
+            return urlStr
+        }
+        return target
+    }
+
     // تُستدعى فقط لما تكون الـ Surface جاهزة فعليًا (بعد surfaceCreated)، لأن
     // MediaPlayer.setDisplay() يحتاج Surface حقيقية موجودة مسبقًا.
     //
@@ -421,6 +457,7 @@ class MainActivity : Activity() {
         releasePlayerQuiet()
         playReqId++
         val myReqId = playReqId
+        var prepared = false
         Thread {
             try {
                 diagLog("startPlaybackNow(bg): creating MediaPlayer()")
@@ -438,13 +475,26 @@ class MainActivity : Activity() {
                 }
                 p.setOnPreparedListener {
                     diagLog("MediaPlayer.onPrepared")
+                    prepared = true
                     runOnUiThread { playerErrorText.visibility = View.GONE }
                     try { it.start() } catch (t: Throwable) { diagLog("MediaPlayer.start() threw: ${t.message}") }
                 }
+                // حارس زمني: لو خلال 15 ثانية ما وصل أي حدث (لا onPrepared ولا onError) —
+                // يعني السيرفر ما عم يرد نهائيًا (مثلًا تحويل http/https ما انحل، أو
+                // الرابط معلّق) — نوري رسالة بدل ما يضل المستخدم يحدّق بشاشة سودة بدون تفسير
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (!prepared && myReqId == playReqId) {
+                        diagLog("startPlaybackNow: TIMEOUT after 15s with no onPrepared/onError — server not responding")
+                        playerErrorText.text = "لا يوجد ردّ من السيرفر خلال 15 ثانية — تأكد من الاشتراك/الاتصال"
+                        playerErrorText.visibility = View.VISIBLE
+                    }
+                }, 15000)
                 diagLog("startPlaybackNow(bg): setDisplay")
                 p.setDisplay(surfaceView.holder)
-                diagLog("startPlaybackNow(bg): setDisplay ok, setDataSource (قد يحتاج ثوانٍ لاتصال الشبكة)")
-                p.setDataSource(url)
+                diagLog("startPlaybackNow(bg): resolving final URL (يتابع أي تحويل http->https يدويًا)")
+                val finalUrl = resolveFinalUrl(url)
+                diagLog("startPlaybackNow(bg): resolved final url=$finalUrl, calling setDataSource")
+                p.setDataSource(finalUrl)
                 diagLog("startPlaybackNow(bg): setDataSource ok, prepareAsync")
                 p.prepareAsync()
                 diagLog("startPlaybackNow(bg): prepareAsync() returned ok (preparing in background)")
