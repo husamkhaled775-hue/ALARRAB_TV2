@@ -379,14 +379,26 @@ class MainActivity : Activity() {
 
     // ---------------- سجلّ تشخيصي يُكتب على ملف خطوة بخطوة ----------------
     // الهدف: نعرف بالضبط آخر خطوة نجحت قبل أي كراش — حتى لو الكراش كراش "أصلي"
-    // (native) ما بتقدر شبكة أمان جافا تمسكه أصلًا. كل سطر يُكتب ويُحفظ (flush)
-    // فورًا على القرص، فحتى لو العملية ماتت بعده بجزء من الثانية، السطر محفوظ.
+    // (native) ما بتقدر شبكة أمان جافا تمسكه أصلًا.
+    //
+    // مهم جدًا: الكتابة الفعلية على القرص تصير على خيط مخصّص منفصل تمامًا (ليس
+    // الخيط الرئيسي ولا خيط تشغيل الفيديو)، لأن تبيّن من سجلّ سابق أن تخزين هذا
+    // الجهاز بالذات بطيء جدًا أحيانًا بعمليات الكتابة — وبما إنه استدعاء diagLog()
+    // نفسه كان متزامنًا (synchronous)، أي بطء بالقرص كان ينعكس كتجميد كامل على أي
+    // كود استدعاه (بما فيه تحديث رسالة الخطأ بعد 15 ثانية!) — فيخفي المشكلة الحقيقية
+    // بدل ما يشخّصها. هلأ diagLog() بترجع فورًا دايمًا (بس تحط السطر بالطابور)،
+    // بغض النظر عن سرعة القرص.
+    private val logExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private fun diagLog(msg: String) {
+        val ts = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
         try {
-            val f = java.io.File(filesDir, "playback_debug.log")
-            val ts = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
-            java.io.FileWriter(f, true).use { w ->
-                w.appendLine("[$ts] $msg")
+            logExecutor.execute {
+                try {
+                    val f = java.io.File(filesDir, "playback_debug.log")
+                    java.io.FileWriter(f, true).use { w ->
+                        w.appendLine("[$ts] $msg")
+                    }
+                } catch (ignored: Throwable) { }
             }
         } catch (ignored: Throwable) { }
     }
@@ -484,9 +496,11 @@ class MainActivity : Activity() {
                 // الرابط معلّق) — نوري رسالة بدل ما يضل المستخدم يحدّق بشاشة سودة بدون تفسير
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     if (!prepared && myReqId == playReqId) {
-                        diagLog("startPlaybackNow: TIMEOUT after 15s with no onPrepared/onError — server not responding")
+                        // نحدّث الواجهة أولًا قبل أي استدعاء تاني (حتى لو صار بطيء) — حتى
+                        // لا يبقى المستخدم بدون أي رسالة إذا تأخر أي شي آخر
                         playerErrorText.text = "لا يوجد ردّ من السيرفر خلال 15 ثانية — تأكد من الاشتراك/الاتصال"
                         playerErrorText.visibility = View.VISIBLE
+                        diagLog("startPlaybackNow: TIMEOUT after 15s with no onPrepared/onError — server not responding")
                     }
                 }, 15000)
                 diagLog("startPlaybackNow(bg): setDisplay")
