@@ -553,7 +553,11 @@ async function loadM3UCatalog(url){
 // بالسيرفر نفسه وليس بالتطبيق — نكتشفه فقط عند التشغيل الفعلي على جهاز حقيقي.
 function streamUrlForLive(ch){
   if(SRC.type==='m3u') return ch.url;
-  return `${SRC.host}/live/${encodeURIComponent(SRC.user)}/${encodeURIComponent(SRC.pass)}/${ch.id}.m3u8`;
+  // طلب امتداد .ts (MPEG-TS) بدل .m3u8 (HLS) — تأكّد عبر تطبيق آخر شغّال فعليًا
+  // بنفس الاشتراك على نفس الجهاز إنه مضبوط على "Live Stream Format: MPEG(ts)"
+  // وليس HLS، وهذا يغيّر الرابط اللي يرجعه السيرفر بالكامل (بث مباشر مستمر
+  // بدل Manifest/segments)، وهو الأوسع توافقًا مع android.media.MediaPlayer
+  return `${SRC.host}/live/${encodeURIComponent(SRC.user)}/${encodeURIComponent(SRC.pass)}/${ch.id}.ts`;
 }
 function streamUrlForVod(item){
   if(SRC.type==='m3u') return item.url;
