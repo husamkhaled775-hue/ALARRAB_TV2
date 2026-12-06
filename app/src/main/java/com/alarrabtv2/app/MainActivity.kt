@@ -81,9 +81,40 @@ class MainActivity : Activity() {
         return try { plain.getString(k, "") ?: "" } catch (e: Exception) { "" }
     }
 
+    // شبكة أمان مؤقتة للتشخيص: أي كراش بأي خيط بالتطبيق (مو بس بالمشغّل) ما عاد
+    // يسكّر التطبيق ويرجّعنا بصمت لقائمة التلفزيون (متل ما صار بفيديو المستخدم بالضبط) —
+    // هلأ رح يظهر نص الخطأ الحقيقي على الشاشة، فنقدر نشوف السبب الفعلي من أول سكرين شوت
+    // بدل ما نخمّن بدون أي لوج. هاي إضافة تشخيصية، مش تغيير بمنطق التطبيق نفسه.
+    private fun installCrashSafetyNet() {
+        Thread.setDefaultUncaughtExceptionHandler { thread, ex ->
+            try {
+                android.util.Log.e("ALARRABTV2_CRASH", "Uncaught exception on thread ${thread.name}", ex)
+                runOnUiThread { showCrashMessage(ex) }
+            } catch (ignored: Throwable) { }
+        }
+    }
+
+    private fun showCrashMessage(t: Throwable) {
+        try {
+            playerVisible = false
+            playerActive = false
+            playerView.visibility = View.GONE
+            web.visibility = View.VISIBLE
+            web.requestFocus()
+            val msg = (t.javaClass.simpleName + ": " + (t.message ?: "")).take(500)
+            playerErrorText.text = msg
+            playerErrorText.visibility = View.VISIBLE
+            web.evaluateJavascript(
+                "(function(){ if(typeof toast==='function') toast(" + org.json.JSONObject.quote(msg) + "); })();",
+                null
+            )
+        } catch (ignored: Throwable) { }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashSafetyNet()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         root = FrameLayout(this)
@@ -351,48 +382,67 @@ class MainActivity : Activity() {
 
     private fun openPlayer(url: String, title: String, notifyJs: Boolean) {
         if (url.isBlank()) return
-        notifyBackToJs = notifyJs
-        playerErrorText.visibility = View.GONE
-        playerTitleText.text = title
-        val p = ensurePlayer()
-        p.setMediaItem(MediaItem.fromUri(android.net.Uri.parse(url)))
-        p.prepare()
-        p.playWhenReady = true
-        playerView.visibility = View.VISIBLE
-        web.visibility = View.GONE
-        playerVisible = true
-        playerActive = true
-        playerView.requestFocus()
-        playerView.showController()
+        try {
+            notifyBackToJs = notifyJs
+            playerErrorText.visibility = View.GONE
+            playerTitleText.text = title
+            val p = ensurePlayer()
+            p.setMediaItem(MediaItem.fromUri(android.net.Uri.parse(url)))
+            p.prepare()
+            p.playWhenReady = true
+            playerView.visibility = View.VISIBLE
+            web.visibility = View.GONE
+            playerVisible = true
+            playerActive = true
+            playerView.requestFocus()
+            playerView.showController()
+        } catch (t: Throwable) {
+            // أي خطأ هون (مو بس أخطاء التشغيل اللي يمسكها Player.Listener.onPlayerError
+            // لاحقًا) ما عاد يسكّر التطبيق بصمت — نوريه عالشاشة فورًا
+            android.util.Log.e("ALARRABTV2_PLAYER", "openPlayer failed", t)
+            showCrashMessage(t)
+        }
     }
 
     // يُستخدم لإخفاء/إظهار المشغّل مؤقتًا (مثلًا عند فتح لوحة تبديل القنوات فوقه)
     // بدون إيقاف التشغيل فعليًا — البث يستمر بالخلفية، فقط العرض يتبدّل
     private fun setPlayerOverlay(show: Boolean) {
-        if (!playerActive) return
-        if (show) {
-            playerView.visibility = View.VISIBLE
-            web.visibility = View.GONE
-            playerVisible = true
-            playerView.requestFocus()
-        } else {
-            playerView.visibility = View.GONE
-            playerTitleText.visibility = View.GONE
-            web.visibility = View.VISIBLE
-            playerVisible = false
-            web.requestFocus()
+        try {
+            if (!playerActive) return
+            if (show) {
+                playerView.visibility = View.VISIBLE
+                web.visibility = View.GONE
+                playerVisible = true
+                playerView.requestFocus()
+            } else {
+                playerView.visibility = View.GONE
+                playerTitleText.visibility = View.GONE
+                web.visibility = View.VISIBLE
+                playerVisible = false
+                web.requestFocus()
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("ALARRABTV2_PLAYER", "setPlayerOverlay failed", t)
+            showCrashMessage(t)
         }
     }
 
     private fun closePlayer() {
-        exo?.stop()
-        playerView.visibility = View.GONE
-        playerTitleText.visibility = View.GONE
-        playerErrorText.visibility = View.GONE
-        web.visibility = View.VISIBLE
-        playerVisible = false
-        playerActive = false
-        web.requestFocus()
+        try {
+            exo?.stop()
+            playerView.visibility = View.GONE
+            playerTitleText.visibility = View.GONE
+            playerErrorText.visibility = View.GONE
+            web.visibility = View.VISIBLE
+            playerVisible = false
+            playerActive = false
+            web.requestFocus()
+        } catch (t: Throwable) {
+            android.util.Log.e("ALARRABTV2_PLAYER", "closePlayer failed", t)
+            playerVisible = false
+            playerActive = false
+            web.visibility = View.VISIBLE
+        }
     }
 
     // ---------------- جسر الجافاسكربت ----------------
