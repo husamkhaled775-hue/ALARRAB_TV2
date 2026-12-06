@@ -4,8 +4,11 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -17,11 +20,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.ByteArrayInputStream
@@ -32,9 +30,12 @@ import java.net.URL
  * ALARRAB TV 2 — مشروع جديد بالكامل، لا علاقة له بكود أو تصميم أي مشروع سابق.
  * يغطي: تحميل واجهة التطبيق (index.html) ضمن WebView، مع تمرير طلبات الشبكة
  * (Xtream/M3U) عبر التطبيق نفسه لتفادي قيود CORS، حفظ حتى 3 حسابات اشتراك
- * (Xtream أو M3U) بشكل مشفّر على الجهاز، ومشغّل فيديو أصلي (ExoPlayer/media3)
- * يغطي الشاشة فوق WebView للبث المباشر والأفلام (يدعم HLS/TS/MP4 حقيقيًا،
- * بعكس عنصر <video> العادي داخل WebView). شاشة الحلقات (مسلسلات) لسا بانتظار
+ * (Xtream أو M3U) بشكل مشفّر على الجهاز، ومشغّل فيديو أصلي (android.media.MediaPlayer
+ * + SurfaceView — بعد أن تبيّن عبر سجلّ تشخيص داخل التطبيق أن مكتبة ExoPlayer/media3
+ * كانت تُسبّب كراشًا أصليًا (native) فوريًا وصامتًا عند إنشائها على هذا الجهاز تحديدًا،
+ * قبل حتى معرفة أي صيغة فيديو — MediaPlayer هو أقدم وأوسع واجهات أندرويد توافقًا مع
+ * عتاد أجهزة Android TV الرخيصة/القديمة)
+ * يغطي الشاشة فوق WebView للبث المباشر والأفلام. شاشة الحلقات (مسلسلات) لسا بانتظار
  * فيديو مرجعي خاص فيها.
  */
 class MainActivity : Activity() {
@@ -42,15 +43,19 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
 
-    // ---------------- مشغّل الفيديو الأصلي (ExoPlayer / media3) ----------------
+    // ---------------- مشغّل الفيديو الأصلي (android.media.MediaPlayer) ----------------
     // مشغّل حقيقي يغطي الشاشة بالكامل فوق صفحة الويب (وليس عنصر <video> داخل
     // الصفحة)، لأن WebView بأندرويد ما بيدعم HLS (m3u8) ولا TS ولا MKV أصلًا
     // بعنصر <video> عادي — وهاي الصيغ هي الأشيع بسيرفرات Xtream الحقيقية.
-    // ExoPlayer يدعمها كلها، وهو الخيار القياسي لتطبيقات Android TV/IPTV.
-    private lateinit var playerView: PlayerView
+    private lateinit var surfaceView: SurfaceView
     private lateinit var playerTitleText: TextView
     private lateinit var playerErrorText: TextView
-    private var exo: ExoPlayer? = null
+    private var mp: MediaPlayer? = null
+    // الرابط/العنوان المطلوب تشغيله، يُستخدم فقط إذا استُدعي playVideo() قبل ما توصل
+    // الواجهة (Surface) لحالة "جاهزة" (surfaceCreated) — نأجّل التشغيل الفعلي لتلك اللحظة
+    private var pendingUrl: String? = null
+    private var pendingTitle: String = ""
+    private var surfaceReady = false
     // playerVisible: هل مشغّل الفيديو هو الطبقة الظاهرة/المتحكّمة حاليًا (صفحة
     // الويب مخفية خلفه)؟ هاد الفلاغ هو يلي يقرر توجيه مفاتيح الريموت وزر "رجوع".
     private var playerVisible = false
@@ -99,7 +104,7 @@ class MainActivity : Activity() {
         try {
             playerVisible = false
             playerActive = false
-            playerView.visibility = View.GONE
+            surfaceView.visibility = View.GONE
             web.visibility = View.VISIBLE
             web.requestFocus()
             val msg = (t.javaClass.simpleName + ": " + (t.message ?: "")).take(500)
@@ -131,20 +136,28 @@ class MainActivity : Activity() {
 
         // طبقة مشغّل الفيديو الأصلي — تُضاف فوق WebView لكن تبقى مخفية (GONE)
         // لحد ما تُستدعى Native.playVideo() من صفحة الويب (زر "مشاهدة" أو فتح قناة)
-        // ننشئه من layout XML (وليس PlayerView(this) مباشرة) حتى نقدر نفعّل
-        // surface_type="texture_view" — هذا يتفادى كراش فوري وصامت معروف على
-        // أجهزة Android TV كثيرة لما تتراكب SurfaceView فوق WebView (انظر التعليق
-        // في app/src/main/res/layout/player_view.xml).
-        playerView = (android.view.LayoutInflater.from(this)
-            .inflate(R.layout.player_view, root, false) as PlayerView).apply {
+        surfaceView = SurfaceView(this).apply {
             isFocusable = true
             isFocusableInTouchMode = true
-            useController = true
-            controllerShowTimeoutMs = 4000
-            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             visibility = View.GONE
         }
-        root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                diagLog("surfaceCreated")
+                surfaceReady = true
+                val url = pendingUrl
+                if (url != null) {
+                    pendingUrl = null
+                    startPlaybackNow(url, pendingTitle)
+                }
+            }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {}
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                diagLog("surfaceDestroyed")
+                surfaceReady = false
+            }
+        })
+        root.addView(surfaceView, FrameLayout.LayoutParams(-1, -1))
 
         playerTitleText = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt())
@@ -153,9 +166,6 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         root.addView(playerTitleText, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.START))
-        playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
-            playerTitleText.visibility = if (playerVisible) visibility else View.GONE
-        })
 
         playerErrorText = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt())
@@ -247,23 +257,23 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { hideBars(); if (playerVisible) playerView.requestFocus() else web.requestFocus() }
+        if (hasFocus) { hideBars(); if (playerVisible) surfaceView.requestFocus() else web.requestFocus() }
     }
 
     override fun onResume() {
         super.onResume()
-        if (playerVisible) playerView.requestFocus() else web.requestFocus()
+        if (playerVisible) surfaceView.requestFocus() else web.requestFocus()
     }
 
     override fun onPause() {
         super.onPause()
-        exo?.pause()
+        try { mp?.pause() } catch (ignored: Throwable) { }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        exo?.release()
-        exo = null
+        try { mp?.release() } catch (ignored: Throwable) { }
+        mp = null
     }
 
     // ملاحظة: كان هذا الاستدعاء بالنسخة السابقة يستدعي دالة onBackKey() غير موجودة أصلًا
@@ -331,7 +341,7 @@ class MainActivity : Activity() {
         val now = android.os.SystemClock.uptimeMillis()
         // لما يكون مشغّل الفيديو ظاهر، نوجّه ضغطة السهم الاصطناعية لنفس العنصر
         // يلي يملك التركيز حاليًا (زر تحكم بالمشغّل) بدل ما نفرضها دايمًا على WebView
-        val target: View = if (playerVisible) (currentFocus ?: playerView) else web
+        val target: View = if (playerVisible) (currentFocus ?: surfaceView) else web
         target.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
         target.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
     }
@@ -385,33 +395,51 @@ class MainActivity : Activity() {
         } catch (t: Throwable) { "تعذّر قراءة السجلّ: ${t.message}" }
     }
 
-    // ---------------- دوال التحكم بمشغّل الفيديو الأصلي ----------------
-    private fun ensurePlayer(): ExoPlayer {
-        diagLog("ensurePlayer: start, exo==null=${exo==null}")
-        var p = exo
-        if (p == null) {
-            diagLog("ensurePlayer: building ExoPlayer")
-            p = ExoPlayer.Builder(this).build()
-            diagLog("ensurePlayer: ExoPlayer built ok")
-            p.addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(state: Int) {
-                    diagLog("Player.Listener: state=$state")
-                    if (state == Player.STATE_READY) playerErrorText.visibility = View.GONE
-                }
-                override fun onPlayerError(error: PlaybackException) {
-                    // خطأ حقيقي بالتشغيل (رابط خاطئ، صيغة غير مدعومة، فشل اتصال بالسيرفر...)
-                    // — نوريه حرفيًا للمستخدم بدل ما نخفيه، هاد تشخيص مهم جدًا لمشاكل السيرفر
-                    diagLog("Player.Listener: onPlayerError ${error.errorCodeName}: ${error.message}")
-                    playerErrorText.text = (error.message ?: "Playback error")
+    // ---------------- دوال التحكم بمشغّل الفيديو الأصلي (MediaPlayer) ----------------
+    private fun releasePlayerQuiet() {
+        try { mp?.setDisplay(null) } catch (ignored: Throwable) { }
+        try { mp?.reset() } catch (ignored: Throwable) { }
+        try { mp?.release() } catch (ignored: Throwable) { }
+        mp = null
+    }
+
+    // تُستدعى فقط لما تكون الـ Surface جاهزة فعليًا (بعد surfaceCreated)، لأن
+    // MediaPlayer.setDisplay() يحتاج Surface حقيقية موجودة مسبقًا
+    private fun startPlaybackNow(url: String, title: String) {
+        diagLog("startPlaybackNow: start, url=$url")
+        try {
+            releasePlayerQuiet()
+            diagLog("startPlaybackNow: creating MediaPlayer()")
+            val p = MediaPlayer()
+            diagLog("startPlaybackNow: MediaPlayer() created ok")
+            p.setOnErrorListener { _, what, extra ->
+                // خطأ حقيقي بالتشغيل (رابط خاطئ، صيغة غير مدعومة، فشل اتصال بالسيرفر...)
+                // — نوريه حرفيًا للمستخدم بدل ما نخفيه، هاد تشخيص مهم جدًا لمشاكل السيرفر
+                diagLog("MediaPlayer.onError: what=$what extra=$extra")
+                runOnUiThread {
+                    playerErrorText.text = "Playback error (what=$what, extra=$extra)"
                     playerErrorText.visibility = View.VISIBLE
                 }
-            })
-            diagLog("ensurePlayer: assigning playerView.player")
-            playerView.player = p
-            diagLog("ensurePlayer: playerView.player assigned ok")
-            exo = p
+                true
+            }
+            p.setOnPreparedListener {
+                diagLog("MediaPlayer.onPrepared")
+                playerErrorText.visibility = View.GONE
+                try { it.start() } catch (t: Throwable) { diagLog("MediaPlayer.start() threw: ${t.message}") }
+            }
+            diagLog("startPlaybackNow: setDisplay")
+            p.setDisplay(surfaceView.holder)
+            diagLog("startPlaybackNow: setDisplay ok, setDataSource")
+            p.setDataSource(url)
+            diagLog("startPlaybackNow: setDataSource ok, prepareAsync")
+            p.prepareAsync()
+            diagLog("startPlaybackNow: prepareAsync() returned ok (preparing in background)")
+            mp = p
+        } catch (t: Throwable) {
+            diagLog("startPlaybackNow: EXCEPTION CAUGHT: ${t.javaClass.simpleName}: ${t.message}")
+            android.util.Log.e("ALARRABTV2_PLAYER", "startPlaybackNow failed", t)
+            showCrashMessage(t)
         }
-        return p
     }
 
     private fun openPlayer(url: String, title: String, notifyJs: Boolean) {
@@ -421,27 +449,23 @@ class MainActivity : Activity() {
             notifyBackToJs = notifyJs
             playerErrorText.visibility = View.GONE
             playerTitleText.text = title
-            diagLog("openPlayer: calling ensurePlayer()")
-            val p = ensurePlayer()
-            diagLog("openPlayer: ensurePlayer() returned ok")
-            diagLog("openPlayer: setMediaItem")
-            p.setMediaItem(MediaItem.fromUri(android.net.Uri.parse(url)))
-            diagLog("openPlayer: setMediaItem ok, calling prepare()")
-            p.prepare()
-            diagLog("openPlayer: prepare() returned ok")
-            p.playWhenReady = true
-            diagLog("openPlayer: playWhenReady set, showing playerView")
-            playerView.visibility = View.VISIBLE
+            playerTitleText.visibility = View.VISIBLE
+            surfaceView.visibility = View.VISIBLE
             web.visibility = View.GONE
             playerVisible = true
             playerActive = true
-            diagLog("openPlayer: requesting focus")
-            playerView.requestFocus()
-            playerView.showController()
+            diagLog("openPlayer: requesting focus, surfaceReady=$surfaceReady")
+            surfaceView.requestFocus()
+            if (surfaceReady) {
+                startPlaybackNow(url, title)
+            } else {
+                diagLog("openPlayer: surface not ready yet, deferring to surfaceCreated()")
+                pendingUrl = url
+                pendingTitle = title
+            }
             diagLog("openPlayer: fully done, no exception")
         } catch (t: Throwable) {
-            // أي خطأ هون (مو بس أخطاء التشغيل اللي يمسكها Player.Listener.onPlayerError
-            // لاحقًا) ما عاد يسكّر التطبيق بصمت — نوريه عالشاشة فورًا
+            // أي خطأ هون ما عاد يسكّر التطبيق بصمت — نوريه عالشاشة فورًا
             diagLog("openPlayer: EXCEPTION CAUGHT: ${t.javaClass.simpleName}: ${t.message}")
             android.util.Log.e("ALARRABTV2_PLAYER", "openPlayer failed", t)
             showCrashMessage(t)
@@ -454,12 +478,13 @@ class MainActivity : Activity() {
         try {
             if (!playerActive) return
             if (show) {
-                playerView.visibility = View.VISIBLE
+                surfaceView.visibility = View.VISIBLE
+                playerTitleText.visibility = View.VISIBLE
                 web.visibility = View.GONE
                 playerVisible = true
-                playerView.requestFocus()
+                surfaceView.requestFocus()
             } else {
-                playerView.visibility = View.GONE
+                surfaceView.visibility = View.GONE
                 playerTitleText.visibility = View.GONE
                 web.visibility = View.VISIBLE
                 playerVisible = false
@@ -473,8 +498,9 @@ class MainActivity : Activity() {
 
     private fun closePlayer() {
         try {
-            exo?.stop()
-            playerView.visibility = View.GONE
+            pendingUrl = null
+            releasePlayerQuiet()
+            surfaceView.visibility = View.GONE
             playerTitleText.visibility = View.GONE
             playerErrorText.visibility = View.GONE
             web.visibility = View.VISIBLE

@@ -38,9 +38,8 @@ android {
 }
 
 dependencies {
-    implementation("androidx.media3:media3-exoplayer:1.3.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.3.1")
-    implementation("androidx.media3:media3-ui:1.3.1")
+    // ExoPlayer/media3 أُزيلت — تبيّن عبر سجلّ التشخيص أنها تسبب كراشًا أصليًا فوريًا
+    // عند إنشائها على أجهزة Android TV رخيصة معيّنة؛ استُبدلت بـ android.media.MediaPlayer
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
