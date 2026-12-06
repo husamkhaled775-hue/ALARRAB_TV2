@@ -95,6 +95,14 @@
   .ltab.sel{background:var(--accent);color:#1a0b00}
   .ltab:focus{outline:2px solid var(--accent)}
   .lsave:focus{outline:2px solid var(--accent)}
+
+  /* ---------------- سجلّ تشخيص التشغيل (أداة تشخيص، تُفتح من Settings) ---------------- */
+  #dbglog{position:fixed;inset:0;z-index:250;background:rgba(0,0,0,.92);display:flex;flex-direction:column;padding:34px}
+  #dbglog.off{display:none}
+  #dbglog_head{font-size:18px;font-weight:700;margin-bottom:14px;color:var(--txt)}
+  #dbglog_body{flex:1;overflow-y:auto;white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.5;color:#c8e6c9;background:#0a0a0a;border-radius:10px;padding:18px;direction:ltr;text-align:left}
+  #dbglog_close{margin-top:16px;align-self:flex-start;padding:10px 26px;border-radius:8px;background:var(--pill);color:var(--txt);font-size:14px;font-weight:700;border:none}
+  #dbglog_close:focus{outline:2px solid var(--accent)}
   .lfield{margin-bottom:12px}
   .lfield label{display:block;font-size:12.5px;color:var(--txt-dim);margin-bottom:5px}
   .lfield input{width:100%;height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#0e0f13;color:#fff;padding:0 12px;font-size:14px}
@@ -409,6 +417,14 @@
   <div id="settings" class="off">
     <div id="set_side"></div>
     <div id="set_content"></div>
+  </div>
+
+  <!-- سجلّ تشخيص التشغيل: يعرض آخر خطوات محاولة تشغيل فيديو، حتى نعرف بالضبط
+       وين بيوقف التطبيق عند أي كراش — انظر Settings > General -->
+  <div id="dbglog" class="off">
+    <div id="dbglog_head" data-k="dbg_title">سجلّ تشخيص التشغيل</div>
+    <pre id="dbglog_body"></pre>
+    <button id="dbglog_close" tabindex="0" data-k="dbg_close">إغلاق</button>
   </div>
 
   <div id="toast"></div>
@@ -898,6 +914,8 @@ const STR = {
     prefix_hidden:'Channel name prefix hidden', prefix_shown:'Channel name prefix shown',
     refresh_content_title:'Refresh content now', refresh_content_desc:'Refreshes movies/series/channels from the server right now',
     check_update_title:'Check for app update', check_update_desc:'Checks if a newer build is published and opens it for download',
+    dbg_log_title:'Playback debug log', dbg_log_desc:'Shows the last steps of the latest playback attempt (for diagnosing crashes)',
+    dbg_title:'Playback debug log', dbg_close:'Close',
     checking_update:'Checking for updates…', update_available_toast:'A new version is available — opening download…',
     up_to_date_toast:'You already have the latest version', update_check_failed:'Could not check for updates right now',
     refreshing_all:'Refreshing all content...',
@@ -963,6 +981,8 @@ const STR = {
     prefix_hidden:'تم إخفاء بادئة اسم القناة', prefix_shown:'تم إظهار بادئة اسم القناة',
     refresh_content_title:'تحديث المحتوى الآن', refresh_content_desc:'يحدّث الأفلام/المسلسلات/القنوات من السيرفر فورًا',
     check_update_title:'التحقق من تحديث للتطبيق', check_update_desc:'يتحقق هل في نسخة أحدث منشورة ويفتحها للتحميل',
+    dbg_log_title:'سجلّ تشخيص التشغيل', dbg_log_desc:'يعرض آخر خطوات محاولة تشغيل الفيديو (لمعرفة سبب أي كراش)',
+    dbg_title:'سجلّ تشخيص التشغيل', dbg_close:'إغلاق',
     checking_update:'جاري التحقق من وجود تحديث…', update_available_toast:'في نسخة جديدة — جاري فتح التحميل…',
     up_to_date_toast:'عندك آخر نسخة أصلًا', update_check_failed:'ما قدرت أتحقق من التحديث هلأ',
     refreshing_all:'جاري تحديث كل المحتوى...',
@@ -1181,7 +1201,12 @@ document.addEventListener('keydown', function(e){
   const K_UP = e.key==='ArrowUp'||kc===38, K_DOWN=e.key==='ArrowDown'||kc===40;
   const K_OK = e.key==='Enter'||kc===13||kc===23||kc===66;
 
-  // شاشة "إضافة اشتراك" هي أعلى طبقة بالتطبيق (z-index 200) — نتحقق منها أولًا
+  // سجلّ تشخيص التشغيل أعلى طبقة بالتطبيق (z-index 250) — نتحقق منه أولًا
+  if(!$('dbglog').classList.contains('off')){
+    if(isBackKey(e)||K_OK){ closeDbgLog(); e.preventDefault(); }
+    return;
+  }
+  // شاشة "إضافة اشتراك" هي ثاني أعلى طبقة (z-index 200)
   if(!$('login').classList.contains('off')){
     if(loginKeydown(e)) e.preventDefault();
     return;
@@ -2022,6 +2047,17 @@ function renderSetContentGuide(wrap){
 // رابط الـ Release العام لمستودع المشروع — المستودع عام (Public) خصيصًا حتى يقدر
 // هاد الطلب يوصله بدون أي توكن/مفتاح مدمج بالتطبيق (كود المصدر نفسه ما فيه أي سر؛
 // بيانات اشتراك المستخدم تنكتب وقت التشغيل فقط وما تنخزن أبدًا بالكود المنشور)
+function openDbgLog(){
+  const body = (NAT && Native.getPlaybackDebugLog) ? Native.getPlaybackDebugLog() : '(غير متاح — هذا البناء لا يحتوي سجلّ التشخيص بعد)';
+  $('dbglog_body').textContent = body;
+  $('dbglog').classList.remove('off');
+  $('dbglog_close').focus();
+}
+function closeDbgLog(){
+  $('dbglog').classList.add('off');
+}
+$('dbglog_close').addEventListener('click', closeDbgLog);
+
 const UPDATE_CHECK_URL = 'https://api.github.com/repos/husamkhaled775-hue/ALARRAB_TV2/releases/latest';
 async function checkForAppUpdate(){
   if(!NAT){ toast(t('update_check_failed')); return; }
@@ -2043,6 +2079,7 @@ async function checkForAppUpdate(){
 function renderSetGeneral(wrap){
   renderSetItems([
     itemRow('refresh', t('check_update_title'), t('check_update_desc'), '', checkForAppUpdate),
+    itemRow('info', t('dbg_log_title'), t('dbg_log_desc'), '', openDbgLog),
     itemRow('trash', t('clear_epg_title'), t('clear_epg_desc'), '', ()=>{
       (CAT.live||[]).forEach(c=>{ delete c._epg; });
       toast(t('epg_cache_cleared'));

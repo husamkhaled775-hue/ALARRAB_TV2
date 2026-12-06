@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     private fun installCrashSafetyNet() {
         Thread.setDefaultUncaughtExceptionHandler { thread, ex ->
             try {
+                diagLog("UNCAUGHT EXCEPTION on thread ${thread.name}: ${ex.javaClass.simpleName}: ${ex.message}")
                 android.util.Log.e("ALARRABTV2_CRASH", "Uncaught exception on thread ${thread.name}", ex)
                 runOnUiThread { showCrashMessage(ex) }
             } catch (ignored: Throwable) { }
@@ -363,47 +364,85 @@ class MainActivity : Activity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    // ---------------- سجلّ تشخيصي يُكتب على ملف خطوة بخطوة ----------------
+    // الهدف: نعرف بالضبط آخر خطوة نجحت قبل أي كراش — حتى لو الكراش كراش "أصلي"
+    // (native) ما بتقدر شبكة أمان جافا تمسكه أصلًا. كل سطر يُكتب ويُحفظ (flush)
+    // فورًا على القرص، فحتى لو العملية ماتت بعده بجزء من الثانية، السطر محفوظ.
+    private fun diagLog(msg: String) {
+        try {
+            val f = java.io.File(filesDir, "playback_debug.log")
+            val ts = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
+            java.io.FileWriter(f, true).use { w ->
+                w.appendLine("[$ts] $msg")
+            }
+        } catch (ignored: Throwable) { }
+    }
+
+    private fun readDiagLog(): String {
+        return try {
+            val f = java.io.File(filesDir, "playback_debug.log")
+            if (f.exists()) f.readText().takeLast(4000) else "(لا يوجد سجلّ بعد — جرّب تشغيل قناة أولًا)"
+        } catch (t: Throwable) { "تعذّر قراءة السجلّ: ${t.message}" }
+    }
+
     // ---------------- دوال التحكم بمشغّل الفيديو الأصلي ----------------
     private fun ensurePlayer(): ExoPlayer {
+        diagLog("ensurePlayer: start, exo==null=${exo==null}")
         var p = exo
         if (p == null) {
+            diagLog("ensurePlayer: building ExoPlayer")
             p = ExoPlayer.Builder(this).build()
+            diagLog("ensurePlayer: ExoPlayer built ok")
             p.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
+                    diagLog("Player.Listener: state=$state")
                     if (state == Player.STATE_READY) playerErrorText.visibility = View.GONE
                 }
                 override fun onPlayerError(error: PlaybackException) {
                     // خطأ حقيقي بالتشغيل (رابط خاطئ، صيغة غير مدعومة، فشل اتصال بالسيرفر...)
                     // — نوريه حرفيًا للمستخدم بدل ما نخفيه، هاد تشخيص مهم جدًا لمشاكل السيرفر
+                    diagLog("Player.Listener: onPlayerError ${error.errorCodeName}: ${error.message}")
                     playerErrorText.text = (error.message ?: "Playback error")
                     playerErrorText.visibility = View.VISIBLE
                 }
             })
+            diagLog("ensurePlayer: assigning playerView.player")
             playerView.player = p
+            diagLog("ensurePlayer: playerView.player assigned ok")
             exo = p
         }
         return p
     }
 
     private fun openPlayer(url: String, title: String, notifyJs: Boolean) {
-        if (url.isBlank()) return
+        diagLog("openPlayer: called, url=$url")
+        if (url.isBlank()) { diagLog("openPlayer: blank url, aborting"); return }
         try {
             notifyBackToJs = notifyJs
             playerErrorText.visibility = View.GONE
             playerTitleText.text = title
+            diagLog("openPlayer: calling ensurePlayer()")
             val p = ensurePlayer()
+            diagLog("openPlayer: ensurePlayer() returned ok")
+            diagLog("openPlayer: setMediaItem")
             p.setMediaItem(MediaItem.fromUri(android.net.Uri.parse(url)))
+            diagLog("openPlayer: setMediaItem ok, calling prepare()")
             p.prepare()
+            diagLog("openPlayer: prepare() returned ok")
             p.playWhenReady = true
+            diagLog("openPlayer: playWhenReady set, showing playerView")
             playerView.visibility = View.VISIBLE
             web.visibility = View.GONE
             playerVisible = true
             playerActive = true
+            diagLog("openPlayer: requesting focus")
             playerView.requestFocus()
             playerView.showController()
+            diagLog("openPlayer: fully done, no exception")
         } catch (t: Throwable) {
             // أي خطأ هون (مو بس أخطاء التشغيل اللي يمسكها Player.Listener.onPlayerError
             // لاحقًا) ما عاد يسكّر التطبيق بصمت — نوريه عالشاشة فورًا
+            diagLog("openPlayer: EXCEPTION CAUGHT: ${t.javaClass.simpleName}: ${t.message}")
             android.util.Log.e("ALARRABTV2_PLAYER", "openPlayer failed", t)
             showCrashMessage(t)
         }
@@ -504,5 +543,10 @@ class MainActivity : Activity() {
         fun stopVideo() {
             runOnUiThread { closePlayer() }
         }
+
+        // يُستخدم من Settings -> "سجلّ تشخيص التشغيل" لعرض آخر خطوات محاولة
+        // تشغيل الفيديو — حتى نعرف أين توقف التطبيق بالضبط عند أي كراش
+        @JavascriptInterface
+        fun getPlaybackDebugLog(): String = readDiagLog()
     }
 }
