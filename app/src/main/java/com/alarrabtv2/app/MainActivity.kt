@@ -130,7 +130,12 @@ class MainActivity : Activity() {
 
         // طبقة مشغّل الفيديو الأصلي — تُضاف فوق WebView لكن تبقى مخفية (GONE)
         // لحد ما تُستدعى Native.playVideo() من صفحة الويب (زر "مشاهدة" أو فتح قناة)
-        playerView = PlayerView(this).apply {
+        // ننشئه من layout XML (وليس PlayerView(this) مباشرة) حتى نقدر نفعّل
+        // surface_type="texture_view" — هذا يتفادى كراش فوري وصامت معروف على
+        // أجهزة Android TV كثيرة لما تتراكب SurfaceView فوق WebView (انظر التعليق
+        // في app/src/main/res/layout/player_view.xml).
+        playerView = (android.view.LayoutInflater.from(this)
+            .inflate(R.layout.player_view, root, false) as PlayerView).apply {
             isFocusable = true
             isFocusableInTouchMode = true
             useController = true
