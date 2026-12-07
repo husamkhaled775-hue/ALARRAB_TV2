@@ -246,6 +246,40 @@
   .cpv_sl{font-size:12px;color:var(--txt-dim);padding:5px 0;border-top:1px solid rgba(255,255,255,.06)}
   .cpv_sl b{color:var(--txt);font-weight:700}
 
+  /* لوحة "الآن/القادم" المصغّرة — تظهر بضغطة OK/معلومات أثناء المشاهدة، وتُخفي
+     الفيديو الأصلي مؤقتًا (نفس آلية قائمة تبديل القنوات الآمنة والمجرّبة أعلاه،
+     بدل تركيب الواجهة فوق الفيديو مباشرة — طريقة التركيب تلك جُرّبت سابقًا
+     وسبّبت توقف الفيديو بالكامل على هذا الجهاز وتم التراجع عنها بالكامل) */
+  #epgnow{position:fixed;inset:0;z-index:165;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 40px}
+  #epgnow.off{display:none}
+  .epgnow_box{width:640px;max-width:100%}
+  .epgnow_head{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+  .epgnow_head img{width:48px;height:48px;object-fit:contain;border-radius:6px;background:#12131a;flex:none}
+  .epgnow_chname{font-size:20px;font-weight:800}
+  .epgnow_sec{margin-bottom:18px}
+  .epgnow_lbl{font-size:11px;font-weight:800;color:var(--accent);letter-spacing:.4px;margin-bottom:5px}
+  .epgnow_title{font-size:16px;font-weight:700}
+  .epgnow_time{font-size:12.5px;color:var(--txt-dim);margin-top:2px}
+  .epgbar{height:5px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden;margin-top:9px}
+  .epgbar i{display:block;height:100%;background:var(--accent)}
+  .epgnow_hint{font-size:12px;color:var(--txt-dim);margin-top:10px}
+
+  /* شاشة جدول اليوم الكامل — تُفتح بضغطة "تحت" من لوحة الآن/القادم */
+  #epgsched{position:fixed;inset:0;z-index:166;background:var(--bg);display:flex;flex-direction:column;padding:34px 0 0}
+  #epgsched.off{display:none}
+  .epgsch_head{display:flex;align-items:center;gap:12px;padding:0 40px 20px}
+  .epgsch_head img{width:34px;height:34px;object-fit:contain;border-radius:5px;background:#12131a;flex:none}
+  .epgsch_title{font-size:18px;font-weight:800}
+  #epgsch_list{flex:1;overflow-y:auto;padding:0 40px 30px;max-width:760px}
+  #epgsch_list::-webkit-scrollbar{display:none}
+  .epgrow{display:flex;gap:16px;padding:12px 14px;border-radius:10px;border:2px solid transparent;cursor:pointer}
+  .epgrow.now{background:rgba(255,90,31,.14)}
+  .epgrow.foc{border-color:var(--accent);background:rgba(255,255,255,.08)}
+  .epgrow .epgtime{font-size:13px;font-weight:700;color:var(--txt-dim);flex:none;width:52px}
+  .epgrow.now .epgtime{color:var(--accent)}
+  .epgrow .epgtt{font-size:14px;font-weight:700}
+  .epgsch_empty{color:var(--txt-dim);font-size:13.5px;padding:10px 40px}
+
   /* شاشة البحث داخل البث المباشر */
   #ltvsearch{position:fixed;inset:0;z-index:180;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding-top:80px}
   #ltvsearch.off{display:none}
@@ -421,6 +455,31 @@
       <div class="lpname" id="lp_name"></div>
       <div class="lpnote" data-k="preview_only_note">Preview only — real playback will be enabled with the upcoming player screen video</div>
     </div>
+  </div>
+
+  <!-- لوحة "الآن/القادم" المصغّرة — تُفتح بـOK/معلومات أثناء المشاهدة -->
+  <div id="epgnow" class="off">
+    <div class="epgnow_box">
+      <div class="epgnow_head"><img id="epgnow_logo"><div class="epgnow_chname" id="epgnow_chname"></div></div>
+      <div class="epgnow_sec">
+        <div class="epgnow_lbl" data-k="epg_now">Now</div>
+        <div class="epgnow_title" id="epgnow_now_title"></div>
+        <div class="epgnow_time" id="epgnow_now_time"></div>
+        <div class="epgbar"><i id="epgnow_now_bar" style="width:0%"></i></div>
+      </div>
+      <div class="epgnow_sec">
+        <div class="epgnow_lbl" data-k="epg_next">Next</div>
+        <div class="epgnow_title" id="epgnow_next_title"></div>
+        <div class="epgnow_time" id="epgnow_next_time"></div>
+      </div>
+      <div class="epgnow_hint" data-k="epg_full_schedule_hint">Press ↓ for today's full schedule</div>
+    </div>
+  </div>
+
+  <!-- شاشة جدول اليوم الكامل لنفس القناة -->
+  <div id="epgsched" class="off">
+    <div class="epgsch_head"><img id="epgsch_logo"><div class="epgsch_title" id="epgsch_title"></div></div>
+    <div id="epgsch_list"></div>
   </div>
 
   <div id="chsw" class="off">
@@ -621,29 +680,68 @@ async function fetchSeriesInfo(item){
   return item.info;
 }
 
-/* ---------------- EPG (دليل البرامج — get_short_epg) ----------------
-   يُستخدم فقط عند عرض قناة داخل قائمة تبديل القنوات/اللوحة الجانبية، وبشكل كسول
-   (lazy) حتى لا نُطلق عشرات الطلبات دفعة واحدة. ملفات M3U لا توفر هذا إطلاقًا. */
+/* ---------------- EPG (دليل البرامج — get_short_epg + get_simple_data_table) ----------------
+   get_short_epg: يُستخدم عند عرض قناة داخل قائمة تبديل القنوات/اللوحة الجانبية
+   أو لوحة "الآن/القادم" المصغّرة، وبشكل كسول (lazy). get_simple_data_table:
+   يرجّع جدول اليوم الكامل (أو أكثر حسب المزوّد)، يُستخدم فقط لشاشة "جدول اليوم"
+   الكاملة لأنه أثقل من get_short_epg. ملفات M3U لا توفر أي من الاثنين إطلاقًا —
+   قيد حقيقي بالمصدر نفسه (XMLTV خارجي لمصادر M3U لم يُبنَ بعد بهذي الجولة). */
+function epgOffsetSec(){ try{ return (SettingsStore.load().epgOffsetHours||0)*3600; }catch(e){ return 0; } }
 async function fetchShortEpg(ch){
   if(ch._epg !== undefined) return ch._epg;
   if(SRC.type!=='xtream'){ ch._epg=[]; return ch._epg; }
   try{
     const r = await xapi('get_short_epg','&stream_id='+ch.id+'&limit=3');
     const list = (r&&r.epg_listings)||[];
+    const off = epgOffsetSec();
     ch._epg = list.map(e=>({
-      title: dec(e.title||'') || '',
-      start: +(e.start_timestamp||0), stop: +(e.stop_timestamp||0),
+      title: dec(e.title||'') || '', desc: dec(e.description||'') || '',
+      start: +(e.start_timestamp||0)+off, stop: +(e.stop_timestamp||0)+off,
       startStr: (e.start||'').slice(11,16)
     }));
   }catch(e){ ch._epg=[] }
   return ch._epg;
 }
 function fmtHM(ts){ if(!ts) return ''; const d=new Date(ts*1000); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function fmtYMD(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function epgNowPct(e){
   if(!e || !e.start || !e.stop) return null;
   const now = Date.now()/1000;
   if(now<e.start || now>e.stop) return null;
   return Math.max(0,Math.min(100, Math.round((now-e.start)/(e.stop-e.start)*100)));
+}
+// جدول اليوم الكامل — ذاكرة مؤقتة محلية (localStorage) مفتاحها القناة+تاريخ اليوم
+// (بتوقيت الجهاز)، صلاحية 6 ساعات: تحميل الجدول قد يكون ثقيلًا لو تكرر كل مرة
+// يُفتح فيها نفس القناة بنفس اليوم، فنحفظه ونعيد استخدامه بدل إعادة الطلب للسيرفر
+const EPG_FULL_TTL_MS = 6*60*60*1000;
+async function fetchFullEpg(ch){
+  if(SRC.type!=='xtream') return [];
+  const dayKey = fmtYMD(new Date());
+  const cacheKey = 'atv2_epg_full_'+ch.id+'_'+dayKey;
+  try{
+    const cached = JSON.parse(localStorage.getItem(cacheKey)||'null');
+    if(cached && (Date.now()-cached.ts)<EPG_FULL_TTL_MS) return cached.list;
+  }catch(e){}
+  let list = [];
+  try{
+    const r = await xapi('get_simple_data_table','&stream_id='+ch.id);
+    const raw = (r&&r.epg_listings)||[];
+    const off = epgOffsetSec();
+    list = raw.map(e=>({
+      title: dec(e.title||'') || '', desc: dec(e.description||'') || '',
+      start: +(e.start_timestamp||0)+off, stop: +(e.stop_timestamp||0)+off
+    })).sort((a,b)=>a.start-b.start);
+  }catch(e){ list = []; }
+  try{ localStorage.setItem(cacheKey, JSON.stringify({ts:Date.now(), list})); }catch(e){}
+  return list;
+}
+// يفلتر جدول القناة الكامل (قد يغطي أكثر من يوم حسب ما يرسله المزوّد) على برامج
+// اليوم الحالي فقط بتوقيت الجهاز — هذا هو المطلوب بالضبط ("من الصبح للمسا")
+function epgTodayOnly(list){
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()/1000;
+  const dayEnd = dayStart + 86400;
+  return list.filter(e=>e.start>=dayStart && e.start<dayEnd);
 }
 
 /* ---------------- TMDB (صور الممثلين + المقاطع الدعائية الحقيقية) ----------------
@@ -952,6 +1050,11 @@ const STR = {
     auto_refresh_note:'Scheduled background auto-refresh (frequency / every night) needs a process running even while the app is closed — not available inside a plain WebView without a dedicated Android service, so it was left off this round.',
     clear_epg_title:'Clear EPG cache', clear_epg_desc:'Clears the cached program guide for all channels and re-fetches it when needed',
     epg_cache_cleared:'EPG cache cleared',
+    epg_offset_title:'EPG time offset', epg_offset_desc:'If the program guide times look off by an hour or two, adjust this to match your real local time',
+    epg_offset_changed:'Program guide time offset updated',
+    epg_now:'Now', epg_next:'Next', epg_full_schedule_hint:'Press ↓ for today’s full schedule',
+    epg_today_schedule:'Today’s schedule', epg_no_schedule:'No schedule available for this channel',
+    epg_loading:'Loading schedule…', epg_no_desc_full:'No description available for this program',
     clear_details_title:'Clear details cache', clear_details_desc:'Clears cached movie/series details (TMDB and server data) and re-fetches them',
     details_cache_cleared:'Details cache cleared',
     dns_note:'DNS Provider in the original app controls the device system network settings — that is outside the scope of a web page inside the app, so it is not wired up here; the network uses the device’s own settings directly.',
@@ -1019,6 +1122,11 @@ const STR = {
     auto_refresh_note:'جدولة التحديث التلقائي الدوري (Auto refresh frequency / Every night) بتحتاج عملية تشتغل بالخلفية حتى لو التطبيق مقفول — مش متاحة ضمن WebView عادي بدون خدمة Android مخصصة، فتركناها غير مفعّلة بهذي الجولة.',
     clear_epg_title:'مسح ذاكرة دليل البرامج', clear_epg_desc:'يمسح دليل البرامج المحفوظ مؤقتًا لكل القنوات ويطلبه من جديد عند الحاجة',
     epg_cache_cleared:'تم مسح ذاكرة دليل البرامج المؤقتة',
+    epg_offset_title:'فارق توقيت دليل البرامج', epg_offset_desc:'إذا كان وقت البرامج بالدليل يظهر مبكر أو متأخر بساعة أو ساعتين، عدّل هذا الخيار حتى يطابق توقيتك الفعلي',
+    epg_offset_changed:'تم تحديث فارق توقيت دليل البرامج',
+    epg_now:'الآن', epg_next:'القادم', epg_full_schedule_hint:'اضغط ↓ لعرض جدول اليوم الكامل',
+    epg_today_schedule:'جدول اليوم', epg_no_schedule:'لا يوجد جدول متاح لهذه القناة',
+    epg_loading:'جاري تحميل الجدول…', epg_no_desc_full:'لا يوجد وصف متاح لهذا البرنامج',
     clear_details_title:'مسح ذاكرة التفاصيل', clear_details_desc:'يمسح تفاصيل الأفلام/المسلسلات المحفوظة مؤقتًا (TMDB وبيانات السيرفر) ويطلبها من جديد',
     details_cache_cleared:'تم مسح ذاكرة التفاصيل المؤقتة',
     dns_note:'DNS Provider بالتطبيق الأصلي يتحكم بإعدادات شبكة النظام بالجهاز — خارج نطاق صفحة ويب داخل التطبيق، فعرضناه كمعلومة فقط دون تفعيل هون: الشبكة تستخدم إعدادات الجهاز مباشرة.',
@@ -1231,6 +1339,9 @@ document.addEventListener('keydown', function(e){
   const K_LEFT = e.key==='ArrowLeft'||kc===37, K_RIGHT=e.key==='ArrowRight'||kc===39;
   const K_UP = e.key==='ArrowUp'||kc===38, K_DOWN=e.key==='ArrowDown'||kc===40;
   const K_OK = e.key==='Enter'||kc===13||kc===23||kc===66;
+  // زر "معلومات" بريموتات التلفزيون/الرسيفر (KEYCODE_INFO=165, KEYCODE_GUIDE=172،
+  // أو 457 على بعض أجهزة أندرويد TV) — بديل لـOK لفتح لوحة الآن/القادم تحديدًا
+  const K_INFO = e.key==='Info'||kc===165||kc===172||kc===457;
 
   // سجلّ تشخيص التشغيل أعلى طبقة بالتطبيق (z-index 250) — نتحقق منه أولًا
   if(!$('dbglog').classList.contains('off')){
@@ -1272,9 +1383,24 @@ document.addEventListener('keydown', function(e){
     else if(K_OK){ chswActivate(); e.preventDefault(); }
     return;
   }
+  if(EPGSCHED.open){
+    if(isBackKey(e)){ closeEpgSched(); e.preventDefault(); return; }
+    if(K_UP){ epgSchedMove(-1); e.preventDefault(); }
+    else if(K_DOWN){ epgSchedMove(1); e.preventDefault(); }
+    else if(K_OK){ epgSchedActivate(); e.preventDefault(); }
+    return;
+  }
+  if(EPGNOW.open){
+    if(isBackKey(e)){ closeEpgNow(); e.preventDefault(); return; }
+    if(K_DOWN){ openEpgSched(EPGNOW.ch); e.preventDefault(); return; }
+    return;
+  }
   if(!$('liveplayer').classList.contains('off')){
     if(isBackKey(e)){ closePlayerToGrid(); e.preventDefault(); return; }
-    if(K_UP||K_DOWN||K_LEFT||K_RIGHT||K_OK){ openSwitcher(); e.preventDefault(); }
+    // OK/معلومات يفتح لوحة "الآن/القادم" (مثل أزرار الريموت بالرسيفرات)، أما
+    // أسهم فوق/تحت/يمين/يسار فتبقى تفتح قائمة تبديل القنوات كما كانت دائمًا
+    if(K_OK||K_INFO){ openEpgNow(LTV.playing); e.preventDefault(); return; }
+    if(K_UP||K_DOWN||K_LEFT||K_RIGHT){ openSwitcher(); e.preventDefault(); }
     return;
   }
   if(SET.open){
@@ -1720,6 +1846,9 @@ function ltvMoveGridRow(dir){
 // يغطي الشاشة كاملة فوق صفحة الويب — لهيك ما حدا رح يشوف هالخلفية أصلًا
 // إلا إذا فشل التشغيل الأصلي لأي سبب (مثلًا NAT غير متوفر بمعاينة متصفح).
 function openPlayer(ch){
+  // لو كانت لوحة الآن/القادم أو جدول اليوم مفتوحة لقناة سابقة، نسكرها حتى ما تضل
+  // عالقة ببيانات قناة غير اللي صارت تشتغل الآن
+  closeEpgSched(); closeEpgNow();
   LTV.playing = ch; RecentCh.add(ch.id);
   $('lp_name').textContent = chDisplayName(ch.name);
   $('lp_logo').src = ch.logo||'';
@@ -1736,6 +1865,7 @@ function openPlayer(ch){
   }
 }
 function closePlayerToGrid(){
+  closeEpgSched(); closeEpgNow();
   $('liveplayer').classList.add('off');
   closeSwitcher();
   if(NAT){ try{ Native.stopVideo(); }catch(e){} }
@@ -1769,6 +1899,92 @@ function closeSwitcher(){
     try{ Native.setPlayerOverlayVisible(true); }catch(e){}
   }
 }
+
+/* ---------------- لوحة "الآن/القادم" المصغّرة + جدول اليوم الكامل ----------------
+   تُفتح بـOK/معلومات أثناء المشاهدة. تستخدم نفس آلية إخفاء/إظهار الفيديو الآمنة
+   والمجرّبة أعلاه (Native.setPlayerOverlayVisible) بدل تركيب الواجهة فوق الفيديو
+   مباشرة، تفاديًا لمشكلة TextureView المؤكدة على هذا الجهاز (راجع سجل المشروع). */
+let EPGNOW = { open:false, ch:null };
+let EPGSCHED = { open:false, ch:null, list:[], idx:0 };
+
+async function openEpgNow(ch){
+  if(!ch) return;
+  EPGNOW.open = true; EPGNOW.ch = ch;
+  $('epgnow_logo').src = ch.logo||'';
+  $('epgnow_chname').textContent = chDisplayName(ch.name);
+  $('epgnow_now_title').textContent = '';
+  $('epgnow_now_time').textContent = '';
+  $('epgnow_now_bar').style.width = '0%';
+  $('epgnow_next_title').textContent = '';
+  $('epgnow_next_time').textContent = '';
+  $('epgnow').classList.remove('off');
+  if(NAT){ try{ Native.setPlayerOverlayVisible(false); }catch(e){} }
+  const epg = await fetchShortEpg(ch);
+  if(!EPGNOW.open || EPGNOW.ch!==ch) return; // المستخدم رجع أو بدّل قناة قبل ما يوصل الرد
+  const now = epg.find(e=>epgNowPct(e)!=null);
+  const nowIdx = now ? epg.indexOf(now) : -1;
+  const next = nowIdx>=0 ? epg[nowIdx+1] : epg.find(e=>e.start > Date.now()/1000);
+  $('epgnow_now_title').textContent = now ? now.title : t('ltv_no_program');
+  $('epgnow_now_time').textContent = now ? (fmtHM(now.start)+'–'+fmtHM(now.stop)) : '';
+  $('epgnow_now_bar').style.width = (epgNowPct(now)||0)+'%';
+  $('epgnow_next_title').textContent = next ? next.title : t('ltv_no_program');
+  $('epgnow_next_time').textContent = next ? fmtHM(next.start) : '';
+}
+function closeEpgNow(){
+  if(!EPGNOW.open) return;
+  EPGNOW.open = false; EPGNOW.ch = null;
+  $('epgnow').classList.add('off');
+  if(NAT && !$('liveplayer').classList.contains('off')){
+    try{ Native.setPlayerOverlayVisible(true); }catch(e){}
+  }
+}
+async function openEpgSched(ch){
+  if(!ch) return;
+  EPGSCHED.open = true; EPGSCHED.ch = ch; EPGSCHED.idx = 0; EPGSCHED.list = [];
+  $('epgsch_logo').src = ch.logo||'';
+  $('epgsch_title').textContent = chDisplayName(ch.name)+' — '+t('epg_today_schedule');
+  $('epgsch_list').innerHTML = `<div class="epgsch_empty">${esc(t('epg_loading'))}</div>`;
+  $('epgnow').classList.add('off'); // نخفي لوحة الآن/القادم بصريًا بس حالتها (open/ch) تبقى كما هي حتى نرجعلها بالـBack
+  $('epgsched').classList.remove('off');
+  const full = await fetchFullEpg(ch);
+  if(!EPGSCHED.open || EPGSCHED.ch!==ch) return;
+  EPGSCHED.list = epgTodayOnly(full);
+  renderEpgSchedList();
+}
+function closeEpgSched(){
+  if(!EPGSCHED.open) return;
+  EPGSCHED.open = false;
+  $('epgsched').classList.add('off');
+  if(EPGNOW.open){ $('epgnow').classList.remove('off'); } // نرجع للوحة الآن/القادم مش مباشرة للفيديو
+}
+function renderEpgSchedList(){
+  const wrap = $('epgsch_list');
+  if(!EPGSCHED.list.length){ wrap.innerHTML = `<div class="epgsch_empty">${esc(t('epg_no_schedule'))}</div>`; return; }
+  wrap.innerHTML = EPGSCHED.list.map((e,i)=>{
+    const isNow = epgNowPct(e)!=null;
+    return `<div class="epgrow${isNow?' now':''}" data-i="${i}">
+      <div class="epgtime">${esc(fmtHM(e.start))}</div>
+      <div class="epgtt">${esc(e.title||t('ltv_no_title'))}</div>
+    </div>`;
+  }).join('');
+  epgSchedFocusApply();
+}
+function epgSchedFocusApply(){
+  const rows = $('epgsch_list').querySelectorAll('.epgrow');
+  rows.forEach(r=>r.classList.remove('foc'));
+  if(rows[EPGSCHED.idx]){ rows[EPGSCHED.idx].classList.add('foc'); rows[EPGSCHED.idx].scrollIntoView({block:'nearest'}); }
+}
+function epgSchedMove(dir){
+  if(!EPGSCHED.list.length) return;
+  let n = EPGSCHED.idx+dir; const max = EPGSCHED.list.length-1;
+  if(n<0) n=0; if(n>max) n=max;
+  EPGSCHED.idx = n; epgSchedFocusApply();
+}
+function epgSchedActivate(){
+  const e = EPGSCHED.list[EPGSCHED.idx]; if(!e) return;
+  toast(e.desc ? e.desc : t('epg_no_desc_full'));
+}
+
 function renderSwitcherList(){
   $('chsw_catname').textContent = ltvCatName(CHSW.catKey);
   const el=$('chsw_list');
@@ -1938,7 +2154,7 @@ $('ltv_main').addEventListener('scroll', ltvOnScroll, {passive:true});
    شكليًا بدون وظيفة فعلية. كل خيار آخر هنا فعليًا شغّال ومتصل بالتطبيق. */
 const SettingsStore = {
   key(){ return 'atv2_settings' },
-  defaults(){ return { accent:'#ff5a1f', zoom:100, bgDark:100, hideChannelPrefix:false, tmdbEnrichment:true, language:'en' }; },
+  defaults(){ return { accent:'#ff5a1f', zoom:100, bgDark:100, hideChannelPrefix:false, tmdbEnrichment:true, language:'en', epgOffsetHours:0 }; },
   load(){
     let raw = '{}';
     if(NAT){ try{ raw = Native.getSettings()||'{}' }catch(e){ raw='{}' } }
@@ -2154,6 +2370,15 @@ function renderSetContentGuide(wrap){
       try{ if(SRC.type==='xtream') await loadXtreamCatalog(); else await loadM3UCatalog(SRC.url); buildHomeRows(); toast(t('update_done')); }
       catch(e){ toast(t('update_fail')); }
     }),
+    itemRow('guide', t('epg_offset_title'), t('epg_offset_desc'), (s.epgOffsetHours>0?'+':'')+s.epgOffsetHours+'h', ()=>{
+      const order=[0,1,2,3,-3,-2,-1]; // ٠ أول قيمة افتراضية، بعدين +1..+3 ثم -3..-1 (تغطي أشهر فروقات التوقيت)
+      const i=order.indexOf(s.epgOffsetHours); const ns=order[(i+1+order.length)%order.length];
+      SettingsStore.set('epgOffsetHours', ns);
+      // لازم نفضي أي EPG محفوظ بذاكرة قنوات الجلسة الحالية حتى يُعاد حسابه بالفرق الجديد فورًا
+      try{ ltvAllChannels().forEach(c=>{ delete c._epg; }); }catch(e){}
+      renderSetContent('content'); setFocusContent();
+      toast(t('epg_offset_changed'));
+    }),
     {kind:'note', text:t('auto_refresh_note')}
   ]);
 }
@@ -2196,6 +2421,11 @@ function renderSetGeneral(wrap){
     itemRow('info', t('dbg_log_title'), t('dbg_log_desc'), '', openDbgLog),
     itemRow('trash', t('clear_epg_title'), t('clear_epg_desc'), '', ()=>{
       (CAT.live||[]).forEach(c=>{ delete c._epg; });
+      try{
+        const rm=[];
+        for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.indexOf('atv2_epg_full_')===0) rm.push(k); }
+        rm.forEach(k=>localStorage.removeItem(k));
+      }catch(e){}
       toast(t('epg_cache_cleared'));
     }),
     itemRow('trash', t('clear_details_title'), t('clear_details_desc'), '', ()=>{
