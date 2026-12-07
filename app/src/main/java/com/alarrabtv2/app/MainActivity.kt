@@ -329,13 +329,20 @@ class MainActivity : Activity() {
             } catch (ignored: Throwable) { }
         }
         diagLog("dispatchKeyEvent: keyCode=${event.keyCode} action=${event.action} repeat=${event.repeatCount} playerVisible=$playerVisible webHasFocus=${web.hasFocus()}")
-        // إذا مشغّل الفيديو هو الطبقة الظاهرة، نسيب أندرويد يوجّه المفتاح بشكل
-        // طبيعي للعنصر يلي يملك التركيز حاليًا (أزرار تحكم المشغّل القياسية
-        // play/pause/rewind/forward) — تمامًا متل أي شاشة أندرويد عادية، بدون
-        // أي توجيه يدوي لـ WebView متل ما نسوي بباقي شاشات التطبيق.
-        if (playerVisible) {
-            return super.dispatchKeyEvent(event)
-        }
+        // تصحيح جوهري: الافتراض القديم هون كان غلط — "نسيب أندرويد يوجّه المفتاح
+        // بشكل طبيعي... أزرار تحكم المشغّل القياسية play/pause/rewind/forward"
+        // بيفترض وجود MediaController/MediaSession أصلي بيتعامل تلقائيًا مع
+        // أزرار الريموت أثناء التشغيل — هذا غير موجود إطلاقًا بهاي الشاشة (بس
+        // SurfaceView فاضي + android.media.MediaPlayer، ما فيه أي ربط لأزرار
+        // الأسهم/OK بأي تحكم). النتيجة الفعلية: أي ضغطة ريموت أثناء التشغيل كانت
+        // تروح لـsuper.dispatchKeyEvent() وما تلاقي أي عنصر أصلي يتعامل معها،
+        // فتختفي بصمت — وهذا بالضبط سبب "الريموت يتجمد كليًا أثناء تشغيل قناة
+        // مباشرة أو فيلم" يلي أبلغ عنه المستخدم (قائمة تبديل القنوات ولوحة
+        // الآن/القادم ولوحة تحسين الصورة الموجودة أصلًا بصفحة الويب ما كانت توصلها
+        // أي ضغطة ريموت حقيقية إطلاقًا، رغم نجاحها بكل اختبارات المحاكاة). الإصلاح:
+        // نوجّه هاي المفاتيح لصفحة الويب بنفس الطريقة بالضبط المستخدمة بباقي
+        // الشاشات، حتى تتعامل معها منطق JS الموجود أصلًا (تبديل قنوات/EPG/تحسين
+        // الصورة)، بدل ما تروح لمكان ما فيه شي يتعامل معها أصلًا.
         when (event.keyCode) {
             android.view.KeyEvent.KEYCODE_DPAD_UP,
             android.view.KeyEvent.KEYCODE_DPAD_DOWN,
@@ -343,7 +350,14 @@ class MainActivity : Activity() {
             android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
             android.view.KeyEvent.KEYCODE_DPAD_CENTER,
             android.view.KeyEvent.KEYCODE_ENTER,
-            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_MENU,
+            80 /* 'p'/'P' تُستخدم أيضًا كبديل لفتح لوحة تحسين الصورة */ -> {
+                // نوجّه التركيز والمفتاح لصفحة الويب دايمًا (مش لـsurfaceView)، حتى
+                // لما يكون مشغّل الفيديو هو الطبقة الظاهرة — الـWebView بتتعامل مع
+                // الضغطة بمنطق JS الموجود أصلًا (تبديل قنوات/EPG/تحسين الصورة) حتى
+                // وهي مخفية بصريًا (View.GONE)، تمامًا متل ما بيصير مع ضغطة "رجوع"
+                // (onBackPressed) يلي أصلًا بتعمل evaluateJavascript عالويب وهي مخفية.
                 if (!web.hasFocus()) web.requestFocus()
                 web.dispatchKeyEvent(event)
                 // نرجّع "true" دايمًا هون (مش نتيرة web.dispatchKeyEvent الفعلية) — لأنه
