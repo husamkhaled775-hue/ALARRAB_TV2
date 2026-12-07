@@ -824,7 +824,12 @@ const TMDB_IMG = 'https://image.tmdb.org/t/p/w185';
 // الضخم) — أسرع تحميلًا وأوضح من الأيقونة الصغيرة اللي يرجّعها بعض مزوّدي
 // IPTV (وهي سبب التشويش/البكسلة لما تتمدّد لحجم بوستر/بانر أكبر منها).
 const TMDB_IMG_POSTER = 'https://image.tmdb.org/t/p/w342';
-const TMDB_IMG_BACKDROP = 'https://image.tmdb.org/t/p/w780';
+// البانر الرئيسي بالهوم وخلفية شاشة التفاصيل تمتدّان على كامل عرض شاشة التلفزيون
+// (غالبًا 1920px فأكثر) — فصورة w780 لما تتمدّد (background-size:cover) على هيك
+// عرض كبير تطلع مشوّشة/مبكسلة بوضوح (هاي بالضبط المشكلة يلي ظهرت بالصورة التي
+// أرسلها المستخدم). w1280 توازن جيد: أوضح بكثير عند التمدد على شاشة تلفزيون،
+// وبنفس الوقت تبقى مضغوطة الحجم من TMDB نفسها (مش original الثقيلة غير الضرورية)
+const TMDB_IMG_BACKDROP = 'https://image.tmdb.org/t/p/w1280';
 // TMDB تدعم CORS مباشرة، فلا حاجة لتمريرها عبر proxy.local مثل Xtream
 async function tmdbFetch(path){
   try{
