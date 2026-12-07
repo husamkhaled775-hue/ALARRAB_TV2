@@ -231,6 +231,10 @@
   .chrow .cbar i{display:block;height:100%;background:var(--accent)}
   .chrow.playing{background:rgba(255,90,31,.18)}
   .chrow.foc{border-color:var(--accent);background:rgba(255,255,255,.08)}
+  /* شارة جودة القناة (RAW/HD/SD/FHD/4K...) بقائمة تبديل القنوات وباللوحة الجانبية —
+     لتمييز نسخ نفس القناة بجودات مختلفة بوضوح أثناء التبديل بينها (مش تبديل جودة
+     تلقائي حقيقي أثناء البث؛ هذا غير ممكن مع بث .ts المباشر الحالي) */
+  .chsuf{display:inline-block;font-size:10px;font-weight:800;color:#fff;background:var(--accent);border-radius:4px;padding:1px 5px;margin-inline-start:6px;vertical-align:middle;letter-spacing:.3px}
 
   #chsw_panel{position:fixed;top:26px;inset-inline-end:26px;width:300px;z-index:170}
   #chsw_panel.off{display:none}
@@ -1771,9 +1775,10 @@ function renderSwitcherList(){
   el.innerHTML = CHSW.list.map((ch,i)=>{
     const playing = LTV.playing && String(ch.id)===String(LTV.playing.id);
     const img = ch.logo?`<img src="${esc(ch.logo)}">`:'';
+    const {base,suf} = chNameParts(ch.name);
     return `<div class="chrow${playing?' playing':''}" data-i="${i}">
       <div class="cth">${img}</div>
-      <div class="cinfo"><div class="cnm">${esc(chDisplayName(ch.name))}</div><div class="cep" data-ep="${i}">${t('ltv_no_program')}</div><div class="cbar" data-bar="${i}" style="display:none"><i></i></div></div>
+      <div class="cinfo"><div class="cnm">${esc(base)}${suf?`<span class="chsuf">${esc(suf)}</span>`:''}</div><div class="cep" data-ep="${i}">${t('ltv_no_program')}</div><div class="cbar" data-bar="${i}" style="display:none"><i></i></div></div>
     </div>`;
   }).join('');
   // تحميل كسول لدليل البرامج للعناصر الظاهرة فقط (أول 10)
@@ -1793,7 +1798,8 @@ function renderSwitcherList(){
 async function renderSwitcherPanel(){
   const ch = CHSW.list[CHSW.idx]; if(!ch) return;
   $('cpv_img').src = ch.logo||'';
-  $('cpv_name').textContent = chDisplayName(ch.name);
+  { const {base,suf} = chNameParts(ch.name);
+    $('cpv_name').innerHTML = esc(base)+(suf?`<span class="chsuf">${esc(suf)}</span>`:''); }
   const epg = await fetchShortEpg(ch);
   if(CHSW.list[CHSW.idx]!==ch) return;
   const wrap = $('cpv_sched');
