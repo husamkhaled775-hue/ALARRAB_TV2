@@ -446,14 +446,29 @@ class MainActivity : Activity() {
     // MediaPlayer يعمل اتصاله الخاص على نفس الرابط بالضبط — فيترفض كمحاولة ثانية.
     // الحل: نستخدم HEAD (بدون تنزيل أي محتوى فعلي) بدل GET، لأن أغلب خوادم البث
     // بترد عليه بدون ما تعتبره "بدء مشاهدة" فعلي يستهلك الجلسة.
+    // ذاكرة مؤقتة قصيرة لرابط كل قناة بعد حلّ التحويل (redirect) — تحسين سرعة فتح
+    // القناة المطلوب: فتح نفس القناة مرتين قريبتين (رجوع بالتبديل، أو فتح نفس
+    // القناة من جديد خلال نفس الجلسة) كان رح يعيد نفس طلب HEAD من الصفر في كل
+    // مرة (جولة شبكة كاملة إضافية قبل حتى ما يبلش الاتصال الفعلي بالفيديو).
+    // صلاحية قصيرة جدًا (20 ثانية) عمدًا، لأنه رابط الـCDN المُحوَّل إليه ممكن
+    // يتغيّر/ينتهي بسرعة بسيرفرات Xtream، فما بدنا نستخدم رابط قديم فاسد.
+    private val resolvedUrlCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
     private fun resolveFinalUrl(urlStr: String): String {
+        resolvedUrlCache[urlStr]?.let { (cached, ts) ->
+            if (android.os.SystemClock.elapsedRealtime() - ts < 20_000) {
+                diagLog("resolveFinalUrl: cache hit (resolved within last 20s), skipping HEAD round-trip")
+                return cached
+            }
+        }
         var target = urlStr
         var redirects = 0
         try {
             while (redirects < 6) {
                 val c = URL(target).openConnection() as HttpURLConnection
-                c.connectTimeout = 8000
-                c.readTimeout = 8000
+                // كانت 8000/8000 — قلّلناها حتى لا نطوّل انتظار فتح القناة لما يكون
+                // في تأخير أو خلل بسيرفر وسيط؛ ما زالت كافية لأي سيرفر طبيعي
+                c.connectTimeout = 4000
+                c.readTimeout = 4000
                 c.instanceFollowRedirects = false
                 c.requestMethod = "HEAD"
                 c.setRequestProperty("User-Agent", STREAM_USER_AGENT)
@@ -482,6 +497,7 @@ class MainActivity : Activity() {
             diagLog("resolveFinalUrl: failed (${t.message}), using original url as-is")
             return urlStr
         }
+        resolvedUrlCache[urlStr] = target to android.os.SystemClock.elapsedRealtime()
         return target
     }
 
