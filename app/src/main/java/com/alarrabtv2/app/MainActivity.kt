@@ -755,5 +755,40 @@ class MainActivity : Activity() {
         // تشغيل الفيديو — حتى نعرف أين توقف التطبيق بالضبط عند أي كراش
         @JavascriptInterface
         fun getPlaybackDebugLog(): String = readDiagLog()
+
+        // ---------------- تقديم/ترجيع/إيقاف مؤقت لتشغيل فيلم/حلقة (VOD) ----------------
+        // android.media.MediaPlayer يدعم seekTo()/pause()/start() أصلًا كـ API رسمي
+        // وآمن — ما إلها علاقة إطلاقًا بمعالجة الفيديو الحيّة (العكس تمامًا عن
+        // Picture Enhancer)، فهاي دوال حقيقية فعلية، مش مجرّد واجهة محفوظة بدون
+        // تأثير. نتعامل مع MediaPlayer هون مباشرة بدون runOnUiThread لأنها مش
+        // View (نفس نمط releasePlayerQuiet() الموجود أصلًا بالمشروع).
+        @JavascriptInterface
+        fun seekBy(deltaMs: Int) {
+            try {
+                val p = mp ?: return
+                val dur = p.duration
+                // المدة <= 0 يعني بث مباشر عادي (مدة غير معروفة/غير منتهية) — ما
+                // في تقديم/ترجيع له أصلًا بدون ميزة "تأخير البث" غير المبنية بعد
+                if (dur <= 0) return
+                var target = p.currentPosition + deltaMs
+                if (target < 0) target = 0
+                if (target > dur) target = dur
+                p.seekTo(target)
+            } catch (ignored: Throwable) { }
+        }
+        @JavascriptInterface
+        fun togglePause(): Boolean {
+            return try {
+                val p = mp ?: return false
+                if (p.isPlaying) { p.pause(); true } else { p.start(); false }
+            } catch (ignored: Throwable) { false }
+        }
+        @JavascriptInterface
+        fun getPosDur(): String {
+            return try {
+                val p = mp ?: return "{}"
+                "{\"pos\":${p.currentPosition},\"dur\":${p.duration}}"
+            } catch (ignored: Throwable) { "{}" }
+        }
     }
 }

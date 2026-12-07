@@ -907,10 +907,12 @@ function detActionsList(item,isMovie){
     {id:'watch', icon:'play', label:isMovie?t('watch'):t('episodes'), primary:true,
      f:()=>{
        if(!isMovie){ toast(t('episodes_soon')); return; }
-       // notifyBack=false: شاشة التفاصيل ما تغيّرت أي حالة JS فيها (ما في لوحة
-       // JS لازم تنغلق)، فلما يضغط المستخدم "رجوع" وهو يشاهد، بس نطفي الفيديو
-       // الأصلي ونرجّعه لنفس شاشة التفاصيل كما كانت — بدون أي حدث إضافي لصفحة الويب
-       if(NAT){ try{ Native.playVideo(streamUrlForVod(item), item.name, false); }catch(e){ toast(t('play_fail')); } }
+       // notifyBack=true هلأ (كانت false): لازم نستقبل حدث "رجوع" الاصطناعي من
+       // الكود الأصلي حتى نقفل حالة VODP (أزرار التقديم/الترجيع) بشكل نظيف بدل
+       // ما نسيب الضغطة توصل بالغلط لشاشة التفاصيل تحتها (closeDetail) وتطلعنا
+       // خطوة زيادة. شاشة التفاصيل نفسها برضو ما بتتغيّر (نفس السلوك السابق).
+       VODP.open = true;
+       if(NAT){ try{ Native.playVideo(streamUrlForVod(item), item.name, true); }catch(e){ toast(t('play_fail')); } }
        else toast(t('play_soon'));
      }},
     {id:'mylist', icon:'bookmark', label:t('mylist'), on:mylist,
@@ -1193,6 +1195,15 @@ const STR = {
     sort_live_toast:'Available from inside the Live TV screen → Sort by',
     organize_cats_note:'"Organize categories" and "Organize my favorites" in the original app are drag-and-drop manual list reordering — a large interactive feature not yet built this round.',
     direct_call:'Direct call', open_site:'Open website',
+    player_stream_title:'Stream format (TV/Replay)', player_stream_val:'HLS · .m3u8 (fixed)',
+    player_stream_desc:"Fixed — this app plays a single stream format with the built-in player (no alternate engine to switch between yet).",
+    player_buffer_title:'Buffer size (TV)', player_buffer_val:'Normal (fixed)',
+    player_buffer_desc:"Fixed — buffering is managed automatically by the built-in player; there is no manual buffer-size control to adjust yet.",
+    player_skip_buttons_title:'Skip duration (buttons)', player_skip_buttons_desc:'How far Left/Right seek during movie/series playback',
+    player_skip_live_title:'Skip duration (Live TV)', player_skip_live_val:'Not available',
+    player_skip_live_desc:"Live channels have no catch-up/timeshift buffer yet, so there is nothing to seek within during live playback — Left/Right there open the channel switcher instead, as before.",
+    player_timeline_title:'Timeline without OK', player_timeline_desc:'Seek instantly on each press (no scrub timeline/bar exists yet to delay the seek until you stop pressing)',
+    vod_seek_back:'« ', vod_seek_fwd:'» ', vod_paused:'Paused', vod_playing:'Playing', vod_seek_live_note:'Cannot seek — live',
     player_unavailable_note:'This section controls the video player screen, and the player screen itself has not been built yet (awaiting its own reference video) — it will be enabled in the same round it is built.',
     subtitles_unavailable_note:"Signing in to OpenSubtitles is a third-party service we don't have account access to, so we couldn't wire it up for real.",
     parental_unavailable_note:"A password-lock feature for specific categories — not built this round yet, can be added in a future round if you'd like.",
@@ -1274,6 +1285,15 @@ const STR = {
     sort_live_toast:'متاح من داخل شاشة البث المباشر ← Sort by',
     organize_cats_note:'"Organize categories" و"Organize my favorites" بالتطبيق الأصلي سحب-وإفلات لترتيب القوائم يدويًا — ميزة تفاعلية كبيرة لسه ما انبنت بهذي الجولة.',
     direct_call:'اتصال مباشر', open_site:'فتح الموقع',
+    player_stream_title:'صيغة البث (TV/Replay)', player_stream_val:'HLS · .m3u8 (ثابتة)',
+    player_stream_desc:'ثابتة — التطبيق يشغّل صيغة بث واحدة بالمشغّل الحالي (ما في محرّك تشغيل بديل نتبدّل بينه لسه).',
+    player_buffer_title:'حجم البفر (TV)', player_buffer_val:'عادي (ثابت)',
+    player_buffer_desc:'ثابت — التخزين المؤقت (buffering) يُدار تلقائيًا من المشغّل نفسه؛ ما في تحكّم يدوي بحجمه لسه.',
+    player_skip_buttons_title:'مدة التقديم/الترجيع (بالأزرار)', player_skip_buttons_desc:'قد شو بتتقدّم/ترجع بالثواني لما تضغط يمين/يسار أثناء تشغيل فيلم أو مسلسل',
+    player_skip_live_title:'مدة التقديم (البث المباشر)', player_skip_live_val:'غير متاح',
+    player_skip_live_desc:'القنوات المباشرة ما فيها "تأخير/إعادة" (catch-up) لسه، فما في شي تقدر تتقدّم/ترجع فيه أثناء المشاهدة المباشرة — زر يمين/يسار بيضلّو يفتحوا قائمة تبديل القنوات متل ما كانوا.',
+    player_timeline_title:'التقديم بدون OK', player_timeline_desc:'التقديم/الترجيع يصير فورًا بكل ضغطة (ما في شريط/خط زمني تفاعلي لسه يأخّر التنفيذ لحد ما توقف الضغط)',
+    vod_seek_back:'« ', vod_seek_fwd:'» ', vod_paused:'إيقاف مؤقت', vod_playing:'تشغيل', vod_seek_live_note:'ما في تقديم/ترجيع — بث مباشر',
     player_unavailable_note:'هذا القسم يتحكّم بشاشة تشغيل الفيديو، وشاشة التشغيل نفسها لسه ما انبنت (بانتظار فيديو خاص فيها) — سيُفعَّل بنفس الجولة اللي تُبنى فيها.',
     subtitles_unavailable_note:'تسجيل الدخول لـ OpenSubtitles خدمة خارجية تابعة لجهة ثالثة مش عندنا وصول لحساب فيها، فما قدرنا نربطها بشكل حقيقي.',
     parental_unavailable_note:'ميزة حماية بكلمة مرور لتصنيفات معيّنة — لسه ما انبنت بهذي الجولة، رح تُضاف إذا حبيت بجولة قادمة.',
@@ -1651,6 +1671,16 @@ document.addEventListener('keydown', function(e){
     if(K_PIC){ openPicEnh(); e.preventDefault(); return; }
     if(K_UP||K_DOWN||K_LEFT||K_RIGHT){ openSwitcher(); e.preventDefault(); }
     return;
+  }
+  // تشغيل فيلم/حلقة (VOD): ما في شاشة JS مرئية (الفيديو الأصلي بيغطي صفحة الويب
+  // بالكامل)، بس لازم نتعامل مع "رجوع"/يمين/يسار/OK قبل ما توصل لأي حالة تانية
+  // (أهمها شاشة التفاصيل تحتها) وإلا الضغطة بتتسرّب غلط لهاي الحالة القديمة.
+  if(VODP.open){
+    if(isBackKey(e)){ VODP.open=false; e.preventDefault(); return; }
+    if(K_LEFT){ vodSeek(-1); e.preventDefault(); return; }
+    if(K_RIGHT){ vodSeek(1); e.preventDefault(); return; }
+    if(K_OK){ vodTogglePause(); e.preventDefault(); return; }
+    e.preventDefault(); return;
   }
   if(SET.open){
     if(isBackKey(e)){
@@ -2299,6 +2329,35 @@ function closePlayerToGrid(){
   if(NAT){ try{ Native.stopVideo(); }catch(e){} }
 }
 
+/* ---------------- تقديم/ترجيع وإيقاف مؤقت أثناء تشغيل فيلم/حلقة (VOD) ----------------
+   android.media.MediaPlayer (المشغّل الوحيد المستخدم هون) يدعم seekTo()/pause()/
+   start() أصلًا بشكل حقيقي وآمن (بعكس تحسين الصورة، ما إله علاقة بمعالجة الفيديو
+   نفسها) — فهاي الميزة شغّالة فعليًا، مش واجهة بس. ما في شاشة/شريط تقدّم مرئي
+   بالفيديو المرجعي (بس شاشات إعدادات)، فاخترنا أبسط عرض ممكن: توست فوري بالمدة
+   الجديدة، بدل اختراع تصميم شريط زمني ما إله مرجع. */
+let VODP = { open:false };
+function vodFmtTime(ms){
+  if(ms==null || ms<0 || !isFinite(ms)) return '--:--';
+  const s=Math.floor(ms/1000); const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), ss=s%60;
+  const mm=String(m).padStart(2,'0'), sss=String(ss).padStart(2,'0');
+  return h>0 ? (h+':'+mm+':'+sss) : (mm+':'+sss);
+}
+async function vodSeek(dir){
+  if(!NAT) return;
+  const secs = SettingsStore.load().skip_buttons_seconds || 60;
+  try{
+    Native.seekBy(dir*secs*1000);
+    const raw = Native.getPosDur ? Native.getPosDur() : '{}';
+    const pd = JSON.parse(raw||'{}');
+    if(pd && pd.dur>0) toast((dir<0?t('vod_seek_back'):t('vod_seek_fwd'))+vodFmtTime(pd.pos)+' / '+vodFmtTime(pd.dur));
+    else toast(t('vod_seek_live_note'));
+  }catch(e){}
+}
+function vodTogglePause(){
+  if(!NAT) return;
+  try{ const paused = Native.togglePause(); toast(paused? t('vod_paused') : t('vod_playing')); }catch(e){}
+}
+
 /* ---------------- قائمة تبديل القنوات (نفس التصنيف) ---------------- */
 let CHSW = { open:false, catKey:null, idx:0, list:[] };
 function chswCatKeyForPlaying(){
@@ -2718,7 +2777,8 @@ $('br_main').addEventListener('scroll', brOnScroll, {passive:true});
 const SettingsStore = {
   key(){ return 'atv2_settings' },
   defaults(){ return { accent:'#ff5a1f', zoom:100, bgDark:100, hideChannelPrefix:false, tmdbEnrichment:true, language:'en', epgOffsetHours:0,
-    pic_preset:'auto', pic_sharpness:0, pic_brightness:0, pic_contrast:0, pic_saturation:0, pic_denoise:false, pic_afr:false }; },
+    pic_preset:'auto', pic_sharpness:0, pic_brightness:0, pic_contrast:0, pic_saturation:0, pic_denoise:false, pic_afr:false,
+    skip_buttons_seconds:60 }; },
   load(){
     let raw = '{}';
     if(NAT){ try{ raw = Native.getSettings()||'{}' }catch(e){ raw='{}' } }
@@ -2862,7 +2922,7 @@ function renderSetContent(sectionId){
   if(sectionId==='account') return renderSetAccount(wrap);
   if(sectionId==='cloud') return renderSetCloud(wrap);
   if(sectionId==='content') return renderSetContentGuide(wrap);
-  if(sectionId==='player') return renderSetUnavailable(wrap, t('player_unavailable_note'));
+  if(sectionId==='player') return renderSetPlayer(wrap);
   if(sectionId==='subtitles') return renderSetUnavailable(wrap, t('subtitles_unavailable_note'));
   if(sectionId==='general') return renderSetGeneral(wrap);
   if(sectionId==='appearance') return renderSetAppearance(wrap);
@@ -3024,6 +3084,25 @@ function renderSetAppearance(wrap){
       const order=[100,85,70]; const i=order.indexOf(s.bgDark); const ns=order[(i+1+order.length)%order.length]||100;
       SettingsStore.set('bgDark', ns); renderSetContent('appearance'); setFocusContent();
     })
+  ]);
+}
+
+function renderSetPlayer(wrap){
+  const s = SettingsStore.load();
+  // "صيغة البث" و"حجم البفر" بالتطبيق المرجعي قابلتين للتبديل بين عدة محرّكات
+  // تشغيل — تطبيقنا عنده محرّك تشغيل واحد فقط (android.media.MediaPlayer)، فهاي
+  // القيم ثابتة وموضَّح إنها كذلك (نفس أسلوب الإفصاح الصريح المستخدم بـPicture
+  // Enhancer)، بدل ما نخترع قيم أو خيارات بديلة غير موجودة فعليًا بالتطبيق.
+  const order=[10,30,60];
+  renderSetItems([
+    itemRow('player', t('player_stream_title'), t('player_stream_desc'), t('player_stream_val'), ()=>toast(t('player_stream_val'))),
+    itemRow('player', t('player_buffer_title'), t('player_buffer_desc'), t('player_buffer_val'), ()=>toast(t('player_buffer_val'))),
+    itemRow('player', t('player_skip_buttons_title'), t('player_skip_buttons_desc'), s.skip_buttons_seconds+'s'+(s.skip_buttons_seconds===60?' · '+t('ltv_sort_default'):''), ()=>{
+      const ns=order[(order.indexOf(s.skip_buttons_seconds)+1+order.length)%order.length]||60;
+      SettingsStore.set('skip_buttons_seconds', ns); renderSetContent('player'); setFocusContent();
+    }),
+    itemRow('player', t('player_skip_live_title'), t('player_skip_live_desc'), t('player_skip_live_val'), ()=>toast(t('player_skip_live_val'))),
+    toggleRow('player', t('player_timeline_title'), t('player_timeline_desc'), false, ()=>toast(t('player_timeline_desc')))
   ]);
 }
 
