@@ -564,7 +564,12 @@ let CAT = { vod:[], series:[], vodCats:{}, seriesCats:{} };
 
 function xapi(action, extra=''){
   const {host,user,pass} = SRC;
-  const ctl=new AbortController(); const tmr=setTimeout(()=>ctl.abort(),20000);
+  // مهلة 20 ثانية كانت كافية لقنوات Live لكنها قصيرة جدًا لحسابات فيها كتالوج
+  // أفلام/مسلسلات ضخم (سيرفرات بطيئة بالرد على get_vod_streams/get_series
+  // بالذات)، فكان الطلب ينقطع بـ AbortError قبل ما يوصل الرد فعليًا رغم إن
+  // الحساب فيه محتوى حقيقي. رفعناها لـ 45 ثانية (تطبيق فعلي للمهلة الحالية،
+  // مش تصميم بديل) لإعطاء وقت كافٍ لهاد النوع من الحسابات الكبيرة.
+  const ctl=new AbortController(); const tmr=setTimeout(()=>ctl.abort(),45000);
   return fetch(px(`${host}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&action=${action}${extra}`),{signal:ctl.signal})
     .then(r=>r.json()).finally(()=>clearTimeout(tmr));
 }
