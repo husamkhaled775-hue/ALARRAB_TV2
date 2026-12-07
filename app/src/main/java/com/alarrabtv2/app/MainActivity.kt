@@ -329,7 +329,16 @@ class MainActivity : Activity() {
             android.view.KeyEvent.KEYCODE_ENTER,
             android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 if (!web.hasFocus()) web.requestFocus()
-                return web.dispatchKeyEvent(event)
+                web.dispatchKeyEvent(event)
+                // نرجّع "true" دايمًا هون (مش نتيرة web.dispatchKeyEvent الفعلية) — لأنه
+                // تبيّن إنه بعض أجهزة Android TV بترجّع "false" من WebView.dispatchKeyEvent
+                // لضغطة ACTION_UP تحديدًا (حتى لو JS تعامل معها بشكل صحيح بـkeydown)، وأندرويد
+                // بهاي الحالة بيكمّل بنفس حلقة التوزيع لبحث تركيز (focus-search) أصلي بديل —
+                // بالضبط نفس مشكلة "الريموت ما يستجيب" يلي هاد الدالة أصلًا مبنية لمنعها (راجع
+                // التعليق أعلاه). إرجاع true دايمًا يقفل هالمسار البديل كليًا ويضمن إنه
+                // صفحة الويب هي المتحكم الوحيد بهاي المفاتيح، بدون أي تأثير على منطق المشغّل
+                // (ما منلمسه هون إطلاقًا — فقط حالة playerVisible==false).
+                return true
             }
         }
         return super.dispatchKeyEvent(event)
