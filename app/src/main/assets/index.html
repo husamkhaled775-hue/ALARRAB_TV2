@@ -181,6 +181,15 @@
   /* ---------------- Live TV ---------------- */
   #livetv{position:fixed;inset:0;z-index:120;background:var(--bg);display:flex;padding-top:96px}
   #livetv.off{display:none}
+  /* شاشة تصفح الأفلام/المسلسلات (من زري Movies/Series بالشريط العلوي) — نفس تصميم
+     شاشة البث المباشر (Live TV) تمامًا بطلب المستخدم: قائمة تصنيفات على الجنب +
+     شبكة بطاقات، لذلك تُعاد استخدام نفس أصناف CSS (.ltvrow/.ltile/.limg/.lname) هنا */
+  #browsetv{position:fixed;inset:0;z-index:120;background:var(--bg);display:flex;padding-top:96px}
+  #browsetv.off{display:none}
+  #br_side{width:300px;flex:none;height:calc(100% - 96px);overflow-y:auto;padding:4px 10px 30px 34px}
+  #br_side::-webkit-scrollbar{display:none}
+  #br_main{flex:1;overflow-y:auto;padding:6px 36px 40px 10px}
+  #br_main::-webkit-scrollbar{display:none}
   #ltv_side{width:300px;flex:none;height:calc(100% - 96px);overflow-y:auto;padding:4px 10px 30px 34px}
   #ltv_side::-webkit-scrollbar{display:none}
   .ltvrow{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;font-size:14.5px;font-weight:600;cursor:pointer;color:var(--txt-dim)}
@@ -447,6 +456,13 @@
     <div id="ltv_main"><div class="ltvgrid" id="ltv_grid"></div></div>
   </div>
 
+  <!-- شاشة تصفح الأفلام/المسلسلات: نفس تصميم شاشة البث المباشر أعلاه (قائمة
+       تصنيفات + شبكة بطاقات)، تُفتح من زري Movies/Series بالشريط العلوي -->
+  <div id="browsetv" class="off">
+    <div id="br_side"></div>
+    <div id="br_main"><div class="ltvgrid" id="br_grid"></div></div>
+  </div>
+
   <div id="ltvsearch" class="off">
     <input id="ltvsearch_input" placeholder="Search...">
   </div>
@@ -604,8 +620,8 @@ async function loadXtreamCatalog(){
   CAT._dbg.vod = vodR.note || (vod.length ? null : 'account returned 0 movies');
   CAT._dbg.series = seriesR.note || (series.length ? null : 'account returned 0 series');
   CAT._dbg.live = liveR.note || (live.length ? null : 'account returned 0 live channels');
-  const vcMap={}; (vodCats||[]).forEach(c=>vcMap[c.category_id]=c.category_name);
-  const scMap={}; (seriesCats||[]).forEach(c=>scMap[c.category_id]=c.category_name);
+  const vcMap={}; const vcOrder=[]; (vodCats||[]).forEach(c=>{ vcMap[c.category_id]=c.category_name; vcOrder.push(c.category_id); });
+  const scMap={}; const scOrder=[]; (seriesCats||[]).forEach(c=>{ scMap[c.category_id]=c.category_name; scOrder.push(c.category_id); });
   const lcMap={}; const lcOrder=[]; (liveCats||[]).forEach(c=>{ lcMap[c.category_id]=c.category_name; lcOrder.push(c.category_id); });
   CAT.vod = (vod||[]).map(v=>({
     id:v.stream_id, name:v.name, logo:v.stream_icon||'', categoryId:v.category_id,
@@ -618,6 +634,7 @@ async function loadXtreamCatalog(){
     info:null
   }));
   CAT.vodCats=vcMap; CAT.seriesCats=scMap;
+  CAT.vodCatOrder=vcOrder; CAT.seriesCatOrder=scOrder;
   CAT.live = (live||[]).map((l,i)=>({
     id:l.stream_id, name:l.name, logo:l.stream_icon||'', categoryId:l.category_id,
     categoryName:lcMap[l.category_id]||'', added:+(l.added||0)||i, num:+(l.num||i)
@@ -647,8 +664,9 @@ async function loadM3UCatalog(url){
   const items = parseM3U(txt);
   // م3یو لا يميّز أفلام عن مسلسلات بشكل موثوق؛ نعتبره كله "أفلام/محتوى" ضمن صف عام
   CAT.vod = items; CAT.series = [];
-  const vc={}; items.forEach(i=>vc[i.categoryName]=i.categoryName);
+  const vc={}; const vcOrder=[]; items.forEach(i=>{ if(vc[i.categoryName]==null) vcOrder.push(i.categoryName); vc[i.categoryName]=i.categoryName; });
   CAT.vodCats=vc; CAT.seriesCats={};
+  CAT.vodCatOrder=vcOrder; CAT.seriesCatOrder=[];
   // M3U لا يميّز قنوات مباشرة عن أفلام؛ نعرض نفس القائمة في شاشة البث المباشر أيضًا
   // (بدون أي EPG لأن ملفات M3U لا توفر get_short_epg أصلًا — هذا قيد حقيقي بالمصدر نفسه)
   CAT.live = items;
@@ -889,8 +907,8 @@ function renderDetActions(){
   const sticky=$('d_sticky'); sticky.innerHTML = list.map((a,i)=>`<div class="dbtn${a.primary?' primary':''}${a.on?' on':''}" data-i="${i}">${svgIcon(a.icon)}${a.primary?('<span>'+esc(a.label)+'</span>'):''}</div>`).join('');
 }
 
-async function openDetail(item, isMovie){
-  DET = {item, isMovie, zone:'actions', idx:0};
+async function openDetail(item, isMovie, returnTo){
+  DET = {item, isMovie, zone:'actions', idx:0, returnTo: returnTo||'home'};
   $('detail').classList.remove('off');
   $('d_bg').style.backgroundImage = item.logo?`url('${esc(item.logo)}')`:'';
   $('d_title').textContent = item.name;
@@ -966,9 +984,10 @@ async function openDetail(item, isMovie){
 }
 
 function closeDetail(){
+  const returnTo = DET && DET.returnTo;
   $('detail').classList.add('off');
   DET=null;
-  focusRowItem();
+  if(returnTo==='browse'){ brApplyFocus(); } else { focusRowItem(); }
 }
 
 function detRowsOrder(){
@@ -1008,7 +1027,7 @@ function detActivate(){
   if(DET.zone==='similar'){
     const pool = DET.isMovie ? CAT.vod : CAT.series;
     const similar = pool.filter(x=>x!==DET.item && x.categoryId===DET.item.categoryId).sort(byRatingThenAdded).slice(0,10);
-    const s=similar[DET.idx]; if(s) openDetail(s, DET.isMovie);
+    const s=similar[DET.idx]; if(s) openDetail(s, DET.isMovie, DET.returnTo);
   }
 }
 $('detail').addEventListener('scroll', ()=>{ if(DET) $('d_sticky').classList.toggle('show', $('detail').scrollTop>220) });
@@ -1054,6 +1073,8 @@ const STR = {
     ltv_organize:'Organize system categories', ltv_sort:'Sort by', ltv_sort_default:'Default', ltv_sort_name:'Name',
     ltv_search:'Search', ltv_all:'All channels', ltv_recent_added:'Recently added', ltv_favorites:'Favorites', ltv_recent:'Recent',
     ltv_no_program:'No program found', ltv_no_title:'No title available',
+    // شاشة تصفح الأفلام/المسلسلات (من زري Movies/Series بالشريط العلوي)
+    br_all:'All',
     active_now:'Active now', switch_word:'Switch', account_already_active:'This account is already active',
     switching:'Switching...', switch_fail:'Could not connect to this account',
     add_new_sub:'Add new subscription', max3_subs:'Maximum 3 subscriptions', xtream_or_m3u:'Xtream or M3U',
@@ -1128,6 +1149,7 @@ const STR = {
     ltv_organize:'ترتيب التصنيفات', ltv_sort:'فرز حسب', ltv_sort_default:'الافتراضي', ltv_sort_name:'الاسم',
     ltv_search:'بحث', ltv_all:'كل القنوات', ltv_recent_added:'أضيف حديثًا', ltv_favorites:'المفضلة', ltv_recent:'الأخيرة',
     ltv_no_program:'لا يوجد برنامج', ltv_no_title:'لا يوجد عنوان متاح',
+    br_all:'الكل',
     active_now:'نشط الآن', switch_word:'تبديل', account_already_active:'هذا الحساب مفعّل حاليًا',
     switching:'جاري التبديل...', switch_fail:'تعذّر الاتصال بهذا الحساب',
     add_new_sub:'إضافة اشتراك جديد', max3_subs:'الحد الأقصى 3 اشتراكات', xtream_or_m3u:'Xtream أو M3U',
@@ -1385,6 +1407,8 @@ function activateCurrent(){
     if(a==='settings') openSettings();
     else if(a==='home'){ zone='row'; rowIdx=0; itemIdx=0; focusRowItem(); }
     else if(a==='live'){ openLiveTV(); }
+    else if(a==='movies'){ openBrowse('movies'); }
+    else if(a==='series'){ openBrowse('series'); }
     else if(a==='search'){ openGlobalSearch(); }
     else toast(t('section_prefix')+' "'+a+'" '+t('coming_future_video'));
     return;
@@ -1526,6 +1550,28 @@ document.addEventListener('keydown', function(e){
     else if(K_UP){ detMoveV(-1); e.preventDefault(); }
     else if(K_DOWN){ detMoveV(1); e.preventDefault(); }
     else if(K_OK){ detActivate(); e.preventDefault(); }
+    return;
+  }
+  if(BR.open){
+    if(isBackKey(e)){
+      if(BR.zone==='grid'){ BR.zone='side'; brFocusSide(); e.preventDefault(); return; }
+      closeBrowse(); e.preventDefault(); return;
+    }
+    if(BR.zone==='side'){
+      if(K_UP){ brMoveSide(-1); e.preventDefault(); }
+      else if(K_DOWN){ brMoveSide(1); e.preventDefault(); }
+      else if(K_RIGHT){ if(BR.list.length){ BR.zone='grid'; brFocusGrid(); } e.preventDefault(); }
+      else if(K_OK){ brSideActivate(); e.preventDefault(); }
+      return;
+    }
+    if(BR.zone==='grid'){
+      if(K_LEFT){ if(BR.gridIdx%BR.cols===0){ BR.zone='side'; brFocusSide(); } else brMoveGrid(-1); e.preventDefault(); }
+      else if(K_RIGHT){ brMoveGrid(1); e.preventDefault(); }
+      else if(K_UP){ brMoveGridRow(-1); e.preventDefault(); }
+      else if(K_DOWN){ brMoveGridRow(1); e.preventDefault(); }
+      else if(K_OK){ const it=BR.list[BR.gridIdx]; if(it) openDetail(it, BR.kind==='movies', 'browse'); e.preventDefault(); }
+      return;
+    }
     return;
   }
   if(isBackKey(e)){
@@ -1912,6 +1958,162 @@ function ltvMoveGridRow(dir){
   LTV.gridIdx=n; ltvFocusGrid();
 }
 
+/* ====================================================================
+   شاشة تصفح الأفلام/المسلسلات — تُفتح من زري "Movies"/"Series" بالشريط
+   العلوي (كانا مجرد رسالة "قريبًا" من قبل). بطلب صريح من المستخدم: نفس
+   تصميم شاشة البث المباشر أعلاه بالضبط (قائمة تصنيفات على الجنب + شبكة
+   بطاقات تمرير افتراضي)، فهي تكرار مقصود لنفس النمط (BR مقابل LTV) بدل
+   إعادة استخدام كود LTV نفسه مباشرة، تفاديًا لأي احتمال كسر شاشة اللايف
+   المُختبرة والمعتمدة أصلًا. اختيار بطاقة يفتح شاشة التفاصيل الموجودة
+   أصلًا (openDetail) بدل أي تشغيل مباشر، لأنها مش قنوات بث.
+   ==================================================================== */
+let BR = { open:false, kind:'movies', zone:'side', sideIdx:0, gridIdx:0, catKey:'all', list:[], cols:5, pool:{} };
+
+function brAllItems(){ return BR.kind==='movies' ? (CAT.vod||[]) : (CAT.series||[]); }
+function brCatsMap(){ return BR.kind==='movies' ? (CAT.vodCats||{}) : (CAT.seriesCats||{}); }
+function brCatOrder(){ return BR.kind==='movies' ? (CAT.vodCatOrder||Object.keys(brCatsMap())) : (CAT.seriesCatOrder||Object.keys(brCatsMap())); }
+function brCategories(){
+  const map = brCatsMap();
+  return brCatOrder().filter(id=>map[id]!=null).map(id=>({id, name:map[id]}));
+}
+function brChannelsOf(catKey){
+  const all = brAllItems();
+  if(catKey==='all') return all;
+  return all.filter(c=>String(c.categoryId)===String(catKey));
+}
+function brCatName(catKey){
+  if(catKey==='all') return t('br_all');
+  const c = brCategories().find(c=>String(c.id)===String(catKey));
+  return c ? c.name : '';
+}
+function brSideEntries(){
+  const list = [{kind:'cat', catKey:'all', label:t('br_all')}];
+  brCategories().forEach(c=>{ list.push({kind:'cat', catKey:String(c.id), label:c.name}); });
+  return list;
+}
+function renderBrSidebar(){
+  const entries = brSideEntries();
+  const el=$('br_side'); el.innerHTML='';
+  entries.forEach((en,i)=>{
+    const d=document.createElement('div');
+    d.className='ltvrow cat'+(en.catKey===BR.catKey?' sel':'');
+    d.dataset.i=i;
+    d.innerHTML = `<span>${esc(en.label)}</span>`;
+    el.appendChild(d);
+  });
+  BR._sideEntries = entries;
+}
+
+const BR_TILE_W = 170, BR_TILE_H = 230, BR_GAP = 16;
+BR.pool = {};
+function brMeasure(){
+  const w = $('br_grid').clientWidth;
+  BR.cols = Math.max(1, Math.floor((w+BR_GAP)/(BR_TILE_W+BR_GAP)));
+  BR.tileW = Math.floor((w - (BR.cols-1)*BR_GAP)/BR.cols);
+  BR.rowH = BR_TILE_H+BR_GAP;
+}
+function brTileHtml(it){
+  const img = it.logo ? `<img src="${esc(it.logo)}" loading="lazy">` : '';
+  const noimg = it.logo ? '' : `<div class="lnoimg">${esc((it.name||'?')[0]||'?').toUpperCase()}</div>`;
+  return `<div class="limg">${img}${noimg}</div><div class="lname">${esc(it.name)}</div>`;
+}
+function brVirtualRender(){
+  const main=$('br_main'), grid=$('br_grid');
+  const n = BR.list.length;
+  if(!n){
+    grid.innerHTML = `<div class="ltv_empty">${esc(brCatName(BR.catKey))} — ${esc(t('ltv_no_program'))}</div>`;
+    BR.pool = {};
+    return;
+  }
+  const rows = Math.ceil(n/BR.cols);
+  grid.style.height = (rows*BR.rowH - BR_GAP)+'px';
+  const scrollTop = main.scrollTop, viewH = main.clientHeight;
+  const firstRow = Math.max(0, Math.floor(scrollTop/BR.rowH)-2);
+  const lastRow = Math.min(rows-1, Math.ceil((scrollTop+viewH)/BR.rowH)+2);
+  const startIdx = firstRow*BR.cols;
+  const endIdx = Math.min(n-1, (lastRow+1)*BR.cols - 1);
+  for(const k in BR.pool){
+    const idx=+k;
+    if(idx<startIdx || idx>endIdx){ BR.pool[k].remove(); delete BR.pool[k]; }
+  }
+  for(let i=startIdx; i<=endIdx; i++){
+    const row=Math.floor(i/BR.cols), col=i%BR.cols;
+    const top=row*BR.rowH, left=col*(BR.tileW+BR_GAP);
+    let el=BR.pool[i];
+    if(!el){
+      el=document.createElement('div'); el.className='ltile'; el.dataset.i=i;
+      el.style.height=BR_TILE_H+'px';
+      el.innerHTML = brTileHtml(BR.list[i]);
+      grid.appendChild(el);
+      BR.pool[i]=el;
+    }
+    el.style.top=top+'px'; el.style.left=left+'px'; el.style.width=BR.tileW+'px';
+  }
+  if(BR.zone==='grid'){ const f=BR.pool[BR.gridIdx]; if(f) f.classList.add('foc'); }
+}
+let _brScrollT=null;
+function brOnScroll(){ clearTimeout(_brScrollT); _brScrollT=setTimeout(brVirtualRender, 16); }
+
+function renderBrGrid(){
+  BR.list = brChannelsOf(BR.catKey);
+  BR.pool = {}; $('br_grid').innerHTML=''; $('br_grid').style.height='';
+  $('br_main').scrollTop = 0;
+  brMeasure();
+  brVirtualRender();
+}
+
+function brFocusSide(){
+  clearFoc();
+  const rows=Array.from(document.querySelectorAll('#br_side .ltvrow'));
+  const el=rows[BR.sideIdx]; if(el){ el.classList.add('foc'); el.scrollIntoView({block:'nearest'}); }
+}
+function brFocusGrid(){
+  clearFoc();
+  if(!BR.list.length) return;
+  const row = Math.floor(BR.gridIdx/BR.cols);
+  const main=$('br_main');
+  const rowTop = row*BR.rowH, rowBottom = rowTop+BR.rowH;
+  if(rowTop < main.scrollTop) main.scrollTop = rowTop;
+  else if(rowBottom > main.scrollTop+main.clientHeight) main.scrollTop = rowBottom - main.clientHeight;
+  brVirtualRender();
+  const el=BR.pool[BR.gridIdx]; if(el) el.classList.add('foc');
+}
+function brApplyFocus(){ if(BR.zone==='grid') brFocusGrid(); else brFocusSide(); }
+
+function openBrowse(kind){
+  if(DET){ $('detail').classList.add('off'); DET=null; }
+  BR.open=true; BR.kind=kind; BR.zone='side'; BR.catKey='all'; BR.sideIdx=0; BR.gridIdx=0;
+  $('browsetv').classList.remove('off');
+  renderBrSidebar(); renderBrGrid();
+  brFocusSide();
+}
+function closeBrowse(){
+  BR.open=false;
+  $('browsetv').classList.add('off');
+  zone='nav'; navIdx=navBtns().findIndex(b=>b.dataset.a==='home'); if(navIdx<0) navIdx=1;
+  focusNav();
+}
+function brSideActivate(){
+  const en = BR._sideEntries[BR.sideIdx]; if(!en) return;
+  BR.catKey = en.catKey; BR.gridIdx=0;
+  renderBrSidebar(); renderBrGrid(); brFocusSide();
+}
+function brMoveSide(dir){
+  let n=BR.sideIdx+dir; const max=BR._sideEntries.length-1;
+  if(n<0) n=0; if(n>max) n=max;
+  BR.sideIdx=n; brFocusSide();
+}
+function brMoveGrid(dir){
+  let n=BR.gridIdx+dir; const max=BR.list.length-1;
+  if(n<0) n=0; if(n>max) n=max;
+  BR.gridIdx=n; brFocusGrid();
+}
+function brMoveGridRow(dir){
+  let n=BR.gridIdx+dir*BR.cols; const max=BR.list.length-1;
+  if(n<0) n=BR.gridIdx; if(n>max) n=max;
+  BR.gridIdx=n; brFocusGrid();
+}
+
 /* ---------------- شاشة تشغيل القناة ---------------- */
 // لوحة الويب هون (شعار + سبينر) تبقى كخلفية/احتياط، لكن إذا كنا فعليًا جوا
 // التطبيق (NAT موجود) فالتشغيل الحقيقي يصير بمشغّل ExoPlayer الأصلي اللي
@@ -2213,10 +2415,15 @@ $('app').addEventListener('click', function(e){
   if(tile && LTV.open){ LTV.gridIdx=+tile.dataset.i; LTV.zone='grid'; ltvFocusGrid(); const ch=LTV.list[LTV.gridIdx]; if(ch) openPlayer(ch); return; }
   const chrow=e.target.closest('.chrow');
   if(chrow && CHSW.open){ CHSW.idx=+chrow.dataset.i; chswFocus(); chswActivate(); return; }
+  const brSideRow=e.target.closest('#br_side .ltvrow');
+  if(brSideRow && BR.open){ BR.sideIdx=+brSideRow.dataset.i; BR.zone='side'; brFocusSide(); brSideActivate(); return; }
+  const brTile=e.target.closest('#br_grid .ltile');
+  if(brTile && BR.open){ BR.gridIdx=+brTile.dataset.i; BR.zone='grid'; brFocusGrid(); const it=BR.list[BR.gridIdx]; if(it) openDetail(it, BR.kind==='movies', 'browse'); return; }
 });
 $('chsw_prevcat').addEventListener('click', ()=>chswCycleCategory(-1));
 $('chsw_nextcat').addEventListener('click', ()=>chswCycleCategory(1));
 $('ltv_main').addEventListener('scroll', ltvOnScroll, {passive:true});
+$('br_main').addEventListener('scroll', brOnScroll, {passive:true});
 
 /* ===================== شاشة الإعدادات (Settings) =====================
    مبنية حسب فيديو الإعدادات المُرسل: نفس أقسام القائمة الجانبية بالتطبيق
