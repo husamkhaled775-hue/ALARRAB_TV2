@@ -340,58 +340,56 @@ class MainActivity : Activity() {
         // الشاشات، حتى تتعامل معها منطق JS الموجود أصلًا (تبديل قنوات/EPG/تحسين
         // الصورة)، بدل ما تروح لمكان ما فيه شي يتعامل معها أصلًا.
         //
-        // تصحيح ثاني (أهم من الأول): كنا نوجّه فقط مجموعة محددة سلفًا من الأكواد
-        // القياسية (DPAD_UP/DOWN/...). المشكلة: ريموتات التلفزيون الرخيصة/العامة
-        // (زي يلي بالفيديو المرسل) كتير منها لا ترسل كود "فوق" القياسي
-        // KEYCODE_DPAD_UP=19 أصلًا لزر السهم للأعلى — ترسل كود مختلف تمامًا خاص
-        // بالشركة المصنّعة. هيك كانت شاشة "اختبر ريموتك" (يلي بتعرض أي كود يوصل
-        // بدون فلترة عبر onNativeKeyProbe تحت) قادرة توري الكود الحقيقي، لكن
-        // المنطق هون (الفلتر فوق) ما كان يطابقه فيرجع لـsuper.dispatchKeyEvent()
-        // بصمت — فيظهر وكأنه زر "فوق" تحديدًا عالق أو ما يعمل شي، بينما باقي
-        // الأزرار (تحت/يمين/يسار/OK/رجوع) يلي أكوادها قياسية بتشتغل عادي. هذا
-        // يفسّر بالضبط لماذا ظلت شكوى "فوق" وحدها قائمة رغم كل الإصلاحات
-        // السابقة لهاي الدالة. الحل الجذري: نقلب المنطق من "قائمة سماح" لكود
-        // قياسي معروف إلى "قائمة منع" صغيرة لأكواد النظام المحجوزة فعليًا (صوت/
-        // طاقة/رجوع/هوم...) ونوجّه كل شي آخر — أي كود غير متوقع من أي ريموت —
-        // لصفحة الويب مباشرة، بدل ما نخمّن مسبقًا شو هي أكواد الأسهم.
+        // تنبيه هام: رجعنا هون لـ"قائمة سماح" (allowlist) ضيقة ومحددة، بدل
+        // قائمة منع عامة كانت مجرّبة سابقًا وتبيّن إنها خطرة — لو وجّهنا *كل*
+        // كود زر (إلا المحجوز) لصفحة الويب، كان هذا رح يكسر الكتابة الفعلية
+        // بحقول النص (مضيف اشتراك: host/user/pass) لأنه كل حرف/رقم مكتوب
+        // بلوحة مفاتيح فعلية إله كود أندرويد مش بالقائمة أصلًا، وما كان
+        // ليوصل أبدًا لصفحة الويب لو اعتمدنا هيك منطق — فيعطّل الكتابة كليًا.
+        // لذلك رجعنا لقائمة سماح ضيقة بس لأزرار التنقل المعروفة، وركّزنا
+        // الإصلاح الحقيقي (تصحيح ثالث تحت) على *طريقة* التوجيه نفسها.
         when (event.keyCode) {
-            // هاي الأكواد فقط نسيبها تروح لمسارها الأصلي بأندرويد (أو مسارها
-            // الخاص الموجود بمكان ثاني بالكود، متل زر الرجوع عبر onBackPressed):
-            android.view.KeyEvent.KEYCODE_BACK, // مسار خاص موجود أصلًا (onBackPressed) — لا نكرر التوجيه هون
-            android.view.KeyEvent.KEYCODE_HOME,
-            android.view.KeyEvent.KEYCODE_POWER,
-            android.view.KeyEvent.KEYCODE_VOLUME_UP,
-            android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
-            android.view.KeyEvent.KEYCODE_VOLUME_MUTE,
-            android.view.KeyEvent.KEYCODE_CAMERA,
-            android.view.KeyEvent.KEYCODE_CALL,
-            android.view.KeyEvent.KEYCODE_ENDCALL,
-            android.view.KeyEvent.KEYCODE_APP_SWITCH,
-            android.view.KeyEvent.KEYCODE_ASSIST,
-            android.view.KeyEvent.KEYCODE_VOICE_ASSIST,
-            android.view.KeyEvent.KEYCODE_SLEEP,
-            android.view.KeyEvent.KEYCODE_WAKEUP,
-            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_UP,
-            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_DOWN,
-            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_LEFT,
-            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_RIGHT -> {
-                return super.dispatchKeyEvent(event)
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_MENU,
+            android.view.KeyEvent.KEYCODE_INFO,
+            android.view.KeyEvent.KEYCODE_GUIDE,
+            80 /* 'p'/'P' تُستخدم أيضًا كبديل لفتح لوحة تحسين الصورة */ -> {
+                // تصحيح ثالث (جوهري، هذا هو الإصلاح الفعلي لمشكلة "فوق"):
+                // قبل هذا التصحيح كنا نستخدم `web.dispatchKeyEvent(event)` —
+                // يعني نسلّم كائن KeyEvent أندرويد لـWebView نفسها لتترجمه
+                // داخليًا لحدث DOM. فيديو حقيقي من المستخدم أثبت إنه حتى بعد
+                // إصلاحَي القائمة/منع السلوك الافتراضي بصفحة الويب، زر "فوق"
+                // تحديدًا ضل عالق — رغم إنه "تحت"/"رجوع" شغالين منيح، ونفس
+                // الريموت شغال ١٠٠٪ بتطبيقات تانية بنفس الجهاز (يعني مش عطل
+                // بالريموت ولا نظام التشغيل، والمشكلة خاصة بتطبيقنا تحديدًا).
+                // هذا يرجّح إنه ترجمة WebView الداخلية لـKeyEvent->DOM هي
+                // الحلقة الفاشلة هون تحديدًا (مشكلة معروفة تاريخيًا بمتصفحات
+                // WebView، خصوصًا لسهم الأعلى فوق حاويات قابلة للتمرير) —
+                // الحدث يختفي *قبل* ما يوصل أصلًا لمستمع keydown بالصفحة، فلا
+                // فائدة من أي منع افتراضي JS لأنه ما في حدث أصلًا ليُمنع.
+                // الحل: نتجاوز ترجمة WebView كليًا، ونستخدم نفس الأسلوب
+                // المُثبت نجاحه فعليًا (زر الرجوع عبر onBackPressed +
+                // onNativeKeyProbe): نص جافاسكريبت صريح (window.onNativeNavKey)
+                // يبني حدث KeyboardEvent بنفسه من رقم الكود الخام مباشرة
+                // ويرسله هو لصفحة document — فيوصل لنفس مستمع keydown
+                // الموجود أصلًا بدون المرور إطلاقًا من مسار WebView الداخلي.
+                if (!web.hasFocus()) web.requestFocus()
+                try {
+                    web.evaluateJavascript(
+                        "(function(){ if(window.onNativeNavKey) window.onNativeNavKey(" + event.keyCode + "," + event.action + "); })();",
+                        null
+                    )
+                } catch (ignored: Throwable) { }
+                return true
             }
         }
-        // أي كود ثاني (معروف أو غير معروف/خاص بالشركة المصنّعة) نوجّهه لصفحة
-        // الويب مباشرة — نفس المنطق يلي كان مطبّق بس على الأكواد القياسية بس،
-        // صار الآن الافتراضي العام لأي زر غير محجوز.
-        if (!web.hasFocus()) web.requestFocus()
-        web.dispatchKeyEvent(event)
-        // نرجّع "true" دايمًا هون (مش نتيجة web.dispatchKeyEvent الفعلية) — لأنه
-        // تبيّن إنه بعض أجهزة Android TV بترجّع "false" من WebView.dispatchKeyEvent
-        // لضغطة ACTION_UP تحديدًا (حتى لو JS تعامل معها بشكل صحيح بـkeydown)، وأندرويد
-        // بهاي الحالة بيكمّل بنفس حلقة التوزيع لبحث تركيز (focus-search) أصلي بديل —
-        // بالضبط نفس مشكلة "الريموت ما يستجيب" يلي هاد الدالة أصلًا مبنية لمنعها (راجع
-        // التعليق أعلاه). إرجاع true دايمًا يقفل هالمسار البديل كليًا ويضمن إنه
-        // صفحة الويب هي المتحكم الوحيد بهاي المفاتيح، بدون أي تأثير على منطق المشغّل
-        // (ما منلمسه هون إطلاقًا — فقط حالة playerVisible==false).
-        return true
+        return super.dispatchKeyEvent(event)
     }
 
     // ---------------- دعم ريموتات "الماوس الهوائي" (Air Mouse) ----------------

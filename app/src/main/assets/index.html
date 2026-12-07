@@ -3285,6 +3285,43 @@ function closeRemoteTest(){
   $('remotetest').classList.add('off');
   setFocusContent();
 }
+/* ---------------- توجيه فعلي للمفاتيح من الكود الأصلي (bypass لترجمة WebView الداخلية) ----------------
+   قبل هذا الإصلاح، الكود الأصلي كان يوجّه الضغطة عبر `web.dispatchKeyEvent(event)`
+   — يعني يسلّم كائن KeyEvent أندرويد لـWebView نفسها، وهي يلي كانت "تترجمه"
+   داخليًا لحدث DOM (KeyboardEvent) قبل ما يوصل لمستمع keydown يلي بالأسفل.
+   المشكلة: فيديو حقيقي من المستخدم أثبت إنه حتى بعد ما صرنا نوجّه *كل* كود
+   زر (مش بس القياسي)، وحتى بعد ما صرنا نمنع أي سلوك افتراضي (preventDefault
+   حارس عام)، زر "فوق" تحديدًا ضل عالق — بينما "تحت"/"رجوع" شغالين، ونفس
+   الريموت شغال ١٠٠٪ بتطبيقات تانية (مش عطل بالريموت ولا بنظام التشغيل). هذا
+   يرجّح إنه ترجمة WebView الداخلية لحدث "فوق" تحديدًا هي يلي فاشلة بهاي
+   النسخة/الجهاز (مشكلة معروفة تاريخيًا بمتصفحات WebView مع سلوك التمرير/
+   التنقل المكاني الافتراضي لسهم الأعلى على حاويات قابلة للتمرير) — يعني
+   الحدث يختفي *قبل* ما يوصل أصلًا لمستمع keydown بالصفحة، فما في preventDefault
+   بيصلحه لأنه ما في حدث أصلًا ليتم منعه.
+   الحل: نتجاوز ترجمة WebView الداخلية كليًا. بدل ما نعتمد عليها، نفس الأسلوب
+   المُثبت نجاحه فعليًا (زر الرجوع عبر onBackPressed، وهاي الدالة onNativeKeyProbe
+   نفسها) — نص جافاسكريبت صريح يبني حدث KeyboardEvent بنفسه من رقم كود أندرويد
+   الخام مباشرة، ويرسله هو لصفحة document، فيوصل لنفس مستمع keydown الموجود
+   أصلًا ويشتغل بنفس منطقه بالضبط، بدون ما يمر إطلاقًا من مسار WebView الداخلي
+   المشكوك فيه. */
+const ANDROID_KEYCODE_TO_DOM = {
+  19:'ArrowUp', 20:'ArrowDown', 21:'ArrowLeft', 22:'ArrowRight',
+  23:'Enter', 66:'Enter', 160:'Enter', 82:'ContextMenu', 80:'p',
+  4:'Backspace', 111:'Escape', 165:'Info', 172:'Info', 457:'Info'
+};
+window.onNativeNavKey = function(androidKeyCode, action){
+  if(action!==0) return; // ACTION_DOWN فقط (نفس منطق onNativeKeyProbe)
+  const domKey = ANDROID_KEYCODE_TO_DOM[androidKeyCode];
+  if(!domKey) return; // كود مش بقائمتنا (نادرًا) — نتركه، أصلًا الكود الأصلي بيفلتر قبل ما يوصل هون
+  try{
+    const ev = new KeyboardEvent('keydown', {key:domKey, bubbles:true, cancelable:true});
+    // نفرض رقم keyCode يدويًا (نفس الأسلوب يلي تستخدمه كل اختبارات Playwright
+    // بالمشروع) لأنه إنشاء KeyboardEvent ببارامتر keyCode مباشر غير مدعوم
+    // ببعض محركات المتصفح، فنعرّفه يدويًا كخاصية للكائن
+    Object.defineProperty(ev, 'keyCode', {get:()=>androidKeyCode});
+    document.dispatchEvent(ev);
+  }catch(e){}
+};
 window.onNativeKeyProbe = function(keyCode, action){
   if(!RTEST.open || action!==0) return; // action 0 = ACTION_DOWN فقط، تفاديًا للتكرار
   const name = rtestKeyName(keyCode);
