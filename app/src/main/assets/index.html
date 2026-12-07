@@ -38,6 +38,8 @@
   #hero{position:relative;width:100%;height:58vh;min-height:430px;overflow:hidden;background:#000}
   #hero .hbg{position:absolute;inset:0;background-size:cover;background-position:center;transition:opacity .5s ease;opacity:0}
   #hero .hbg.on{opacity:1}
+  /* بديل افتراضي لو العمل ناقصه صورة خلفية (backdrop) — تدرّج بدل خلفية فاضية/سوداء بالكامل */
+  #hero .hbg.hbg_fallback{background-image:linear-gradient(135deg,#1a1c24,#0b0c10)}
   #hero .hgrad{position:absolute;inset:0;background:
       linear-gradient(90deg, rgba(11,12,16,.97) 0%, rgba(11,12,16,.75) 32%, rgba(11,12,16,.15) 58%, transparent 75%),
       linear-gradient(180deg, transparent 55%, rgba(11,12,16,1) 100%)}
@@ -77,6 +79,9 @@
   .actbtn.foc{background:var(--accent);color:#1a0b00;border-color:#fff;transform:scale(1.05)}
 
   #loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--bg);z-index:100}
+  .retrybtn{padding:10px 28px;border-radius:8px;background:var(--accent);color:#fff;font-size:14px;font-weight:800;border:2px solid transparent;cursor:pointer}
+  .retrybtn.off{display:none}
+  .retrybtn.foc{border-color:#fff}
   #loading.off{display:none}
   .sp{width:40px;height:40px;border:4px solid rgba(255,255,255,.15);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -339,7 +344,11 @@
 <body>
 <div id="app">
 
-  <div id="loading"><div class="sp"></div><span id="loadmsg" data-k="loading">Loading...</span></div>
+  <div id="loading">
+    <div class="sp" id="loading_sp"></div>
+    <span id="loadmsg" data-k="loading">Loading...</span>
+    <div class="retrybtn off" id="retry_btn" tabindex="-1" data-k="retry_word">Retry</div>
+  </div>
 
   <div id="topnav">
     <div class="navbtn" data-a="search" tabindex="-1">
@@ -577,6 +586,15 @@ async function loadXtreamCatalog(){
     xapiDbg('get_series_categories'), xapiDbg('get_series'),
     xapiDbg('get_live_categories'), xapiDbg('get_live_streams'),
   ]);
+  // xapiDbg يبلع كل خطأ بصمت ويرجع مصفوفة فاضية + "note" (تشخيص)، فهاي الدالة
+  // بطبيعتها ما كانت ترمي استثناء أبدًا حتى لو انقطع الاتصال بالكامل — يعني
+  // شاشة "تعذّر الاتصال + إعادة المحاولة" ما كانت تظهر فعليًا، وبدل هيك كان
+  // يعرض الصفحة فاضية بصمت. "note" موجود فقط لما يفشل الطلب نفسه (مش لما يرجع
+  // فاضي لأن الحساب فعليًا ما عنده محتوى)، فنميّز: لو الثلاثة (أفلام/مسلسلات/
+  // قنوات) كلهم فشلوا فعليًا معًا، هاد انقطاع اتصال حقيقي ونرميه كاستثناء.
+  if(vodR.note && seriesR.note && liveR.note){
+    throw new Error(liveR.note || seriesR.note || vodR.note);
+  }
   const vodCats=vodCatsR.arr, vod=vodR.arr, seriesCats=seriesCatsR.arr, series=seriesR.arr, liveCats=liveCatsR.arr, live=liveR.arr;
   CAT._dbg.vod = vodR.note || (vod.length ? null : 'account returned 0 movies');
   CAT._dbg.series = seriesR.note || (series.length ? null : 'account returned 0 series');
@@ -1019,6 +1037,8 @@ const STR = {
     quality:'Quality', quality_note:'Quality selection — only available if the server provides more than one link for the same source',
     download:'Download', download_soon:'Download — coming soon', back:'Back',
     official_trailer:'Official trailer', seasons_word:'seasons', episode_word:'episode',
+    no_overview_fallback:'No description available for this title',
+    connect_fail_title:'Could not connect', retry_word:'Retry',
     updating_catalog:'Updating catalog...', trailer_play_soon:'Trailer playback — coming soon',
     trending_movies:'Trending movies this week', trending_series:'Trending series this week',
     recent_movies:'Recently added movies', recent_series:'Recently added series', genres:'Genres',
@@ -1092,6 +1112,8 @@ const STR = {
     quality:'الجودة', quality_note:'اختيار الجودة — متاح فقط إذا وفّر السيرفر أكثر من رابط للمصدر نفسه',
     download:'تنزيل', download_soon:'التنزيل — قريبًا', back:'رجوع',
     official_trailer:'المقطع الدعائي الرسمي', seasons_word:'مواسم', episode_word:'حلقة',
+    no_overview_fallback:'لا يوجد وصف متاح لهذا العمل',
+    connect_fail_title:'تعذّر الاتصال', retry_word:'إعادة المحاولة',
     updating_catalog:'جاري تحديث الكتالوج...', trailer_play_soon:'تشغيل المقطع الدعائي — قريبًا',
     trending_movies:'الأفلام الرائجة هذا الأسبوع', trending_series:'المسلسلات الرائجة هذا الأسبوع',
     recent_movies:'أفلام أضيفت حديثًا', recent_series:'مسلسلات أضيفت حديثًا', genres:'التصنيفات',
@@ -1232,15 +1254,24 @@ function renderHome(){
   focusHome();
 }
 
-/* ---------------- Hero ---------------- */
+/* ---------------- Hero ----------------
+   وضعان: دوران تلقائي (حين التركيز على الشريط العلوي، لا شيء مُركَّز عليه
+   بالصفوف بعد — نفس السلوك الأصلي)، أو مزامنة فورية (مع تأخير 200-300ms تمنع
+   الوميض عند التنقل السريع) مع البطاقة التي يركّز عليها الريموت داخل صفوف
+   الأفلام/المسلسلات تحديدًا (صفوف "poster" فقط؛ صفوف التصنيفات/الإجراءات لا
+   تملك تفاصيل عمل تُعرض بالبانر، فنترك آخر حالة ظاهرة كما هي أثناء المرور فيها). */
+let heroReqToken = 0;
 function renderHeroDots(){
   $('hdots').innerHTML = heroList.map((_,i)=>`<i class="${i===heroIdx?'on':''}"></i>`).join('');
 }
-async function showHeroSlide(i){
-  const it = heroList[i]; if(!it) return;
-  const isMovie = CAT.vod.includes(it);
+// يُظهر عنصر مُحدَّد بالبانر مباشرة (يُستخدم من الدوران التلقائي ومن مزامنة
+// التركيز اليدوي كلاهما) مع حارس يمنع نتيجة طلب قديم (fetch) من الكتابة فوق
+// حالة أحدث لو تنقّل المستخدم بسرعة قبل ما يوصل الرد
+async function renderHeroFor(it, isMovie){
+  if(!it) return;
+  const myToken = ++heroReqToken;
   const info = isMovie ? await fetchVodInfo(it) : await fetchSeriesInfo(it);
-  if(heroList[heroIdx]!==it) return; // تغيّر السلايد أثناء الجلب
+  if(myToken !== heroReqToken) return; // تغيّر المركَّز عليه أثناء الجلب
   $('htitle').textContent = it.name;
   const metaParts=[];
   if(info && info.releasedate) metaParts.push(`<span class="badge">${esc(info.releasedate.slice(0,4))}</span>`);
@@ -1248,11 +1279,18 @@ async function showHeroSlide(i){
   if(!isMovie && info) metaParts.push(`${info.seasons||0} ${t('seasons_word')}`, `${info.episodes||0} ${t('episode_word')}`);
   $('hmeta').innerHTML = metaParts.join(' &nbsp;•&nbsp; ');
   $('hgenre').textContent = (info && info.genre) ? info.genre : (it.categoryName||'');
-  $('hdesc').textContent = (info && info.plot) ? info.plot : '';
+  // نص/صورة بديلة افتراضية لو العمل ناقصه نبذة أو خلفية — بدل ما تضل فاضية بصمت
+  $('hdesc').textContent = (info && info.plot) ? info.plot : t('no_overview_fallback');
   document.querySelectorAll('#hero .hbg').forEach(e=>e.remove());
-  const bg=document.createElement('div'); bg.className='hbg'; bg.style.backgroundImage=`url('${esc(it.logo||'')}')`;
+  const bg=document.createElement('div'); bg.className='hbg'+(it.logo?'':' hbg_fallback');
+  if(it.logo) bg.style.backgroundImage=`url('${esc(it.logo)}')`;
   $('hero').insertBefore(bg, $('hero').firstChild);
   requestAnimationFrame(()=>bg.classList.add('on'));
+}
+async function showHeroSlide(i){
+  const it = heroList[i]; if(!it) return;
+  const isMovie = CAT.vod.includes(it);
+  await renderHeroFor(it, isMovie);
 }
 function startHeroRotation(){
   clearInterval(heroTimer);
@@ -1262,6 +1300,15 @@ function startHeroRotation(){
     heroIdx=(heroIdx+1)%heroList.length;
     renderHeroDots(); showHeroSlide(heroIdx);
   },6000);
+}
+// توقف الدوران التلقائي (يُستدعى لما يدخل التركيز على صف أفلام/مسلسلات)
+function pauseHeroRotation(){ clearInterval(heroTimer); heroTimer=null; }
+let heroFocusSyncT = null;
+// مزامنة البانر مع البطاقة المُركَّز عليها حاليًا بصف أفلام/مسلسلات، بتأخير
+// بسيط (250ms) يمنع إطلاق طلب شبكة جديد مع كل ضغطة سهم متتالية بالتمرير السريع
+function syncHeroToFocusedItem(it, isMovie){
+  clearTimeout(heroFocusSyncT);
+  heroFocusSyncT = setTimeout(()=>{ renderHeroFor(it, isMovie); }, 250);
 }
 
 /* ---------------- التنقل بالريموت (D-Pad) ---------------- */
@@ -1291,6 +1338,14 @@ function focusRowItem(){
   if(r.left<pr.left||r.right>pr.right) el.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
   const rr=el.closest('.row');
   if(rr) rr.scrollIntoView({block:'nearest',behavior:'smooth'});
+  // البانر يتزامن فورًا (بتأخير بسيط) مع البطاقة المُركَّز عليها فقط بصفوف
+  // الأفلام/المسلسلات (poster) — صفوف التصنيفات/الإجراءات ما إلها تفاصيل عمل
+  // تُعرض بالبانر، فنترك آخر حالة ظاهرة ونوقف الدوران التلقائي طول ما التركيز بالصفوف
+  if(heroTimer) pauseHeroRotation();
+  if(row.kind==='poster'){
+    const it=row.items[itemIdx];
+    syncHeroToFocusedItem(it, row.id==='tm'||row.id==='rm');
+  }
 }
 
 function moveNav(dir){
@@ -1301,7 +1356,12 @@ function moveNav(dir){
 }
 function moveRow(dir){
   let n=rowIdx+dir;
-  if(n<0){ zone='nav'; focusNav(); return; }
+  if(n<0){
+    zone='nav'; focusNav();
+    clearTimeout(heroFocusSyncT);
+    startHeroRotation(); // يرجع الدوران التلقائي الافتراضي لما يخرج التركيز من الصفوف بالكامل
+    return;
+  }
   if(n>homeRows.length-1) n=homeRows.length-1;
   rowIdx=n; itemIdx=0; zone='row'; focusRowItem();
 }
@@ -1342,6 +1402,13 @@ document.addEventListener('keydown', function(e){
   // زر "معلومات" بريموتات التلفزيون/الرسيفر (KEYCODE_INFO=165, KEYCODE_GUIDE=172،
   // أو 457 على بعض أجهزة أندرويد TV) — بديل لـOK لفتح لوحة الآن/القادم تحديدًا
   const K_INFO = e.key==='Info'||kc===165||kc===172||kc===457;
+
+  // شاشة التحميل عند فشل الاتصال بالسيرفر: زر "إعادة المحاولة" هو الشي
+  // الوحيد القابل للتفاعل بهاي الحالة، فنتحقق منه قبل أي شي ثاني
+  if(!$('loading').classList.contains('off') && !$('retry_btn').classList.contains('off')){
+    if(K_OK){ retryConnect(); e.preventDefault(); }
+    return;
+  }
 
   // سجلّ تشخيص التشغيل أعلى طبقة بالتطبيق (z-index 250) — نتحقق منه أولًا
   if(!$('dbglog').classList.contains('off')){
@@ -2499,22 +2566,60 @@ document.getElementById('set_content').addEventListener('click', function(e){
 });
 
 /* ---------------- نقطة البداية ---------------- */
+// ذاكرة مؤقتة محلية لكامل الكتالوج (أفلام/مسلسلات/قنوات) — تسريع الإقلاع:
+// نعرض آخر نسخة محفوظة فورًا (بدون انتظار السيرفر)، ثم نحدّثها بالخلفية بصمت.
+// الصور نفسها تُخزَّن تلقائيًا عبر ذاكرة المتصفح العادية (HTTP cache)، فهاي
+// الذاكرة المؤقتة تغطي البيانات (أسماء/تصنيفات/روابط) تحديدًا.
+function catalogCacheKey(p){ return 'atv2_catalog_cache_'+(p.type==='xtream' ? (p.host+'|'+p.user) : ('m3u|'+p.url)); }
+function saveCatalogCache(p){ try{ localStorage.setItem(catalogCacheKey(p), JSON.stringify({ts:Date.now(), CAT})); }catch(e){} }
+function loadCatalogCache(p){ try{ return JSON.parse(localStorage.getItem(catalogCacheKey(p))||'null'); }catch(e){ return null; } }
+
 async function startWithFirstProfile(){
   const profiles = ProfileStore.load();
   const p = profiles[0];
   SRC = p;
+  const cached = loadCatalogCache(p);
+  if(cached && cached.CAT){
+    // عرض فوري من آخر نسخة محفوظة بدل شاشة تحميل فاضية، ثم تحديث صامت بالخلفية
+    CAT = cached.CAT;
+    buildHomeRows(); renderHome();
+    refreshCatalogInBackground(p);
+    return;
+  }
   $('loading').classList.remove('off');
+  $('loading_sp').classList.remove('off');
+  $('retry_btn').classList.add('off');
   $('loadmsg').textContent=t('loading');
   try{
     if(p.type==='xtream') await loadXtreamCatalog();
     else await loadM3UCatalog(p.url);
   }catch(e){
-    $('loadmsg').textContent=t('connect_fail');
+    // رسالة واضحة + خيار إعادة محاولة فعلي بدل ما يضطر المستخدم يقفل التطبيق
+    // ويفتحه من جديد لو انقطع الاتصال لحظيًا
+    $('loading_sp').classList.add('off');
+    $('loadmsg').textContent=t('connect_fail_title');
+    $('retry_btn').classList.remove('off'); $('retry_btn').classList.add('foc');
     return;
   }
   buildHomeRows();
   renderHome();
+  saveCatalogCache(p);
 }
+// تحديث الكتالوج بالخلفية بعد عرض النسخة المحفوظة. ما منعيد رسم الشاشة لو
+// المستخدم صار يتنقل فعليًا (zone/navIdx تغيّرا عن حالة الإقلاع الافتراضية)
+// حتى ما نخطف تركيز الريموت منه بمنتصف تصفّحه
+async function refreshCatalogInBackground(p){
+  try{
+    if(p.type==='xtream') await loadXtreamCatalog(); else await loadM3UCatalog(p.url);
+    saveCatalogCache(p);
+    if(zone==='nav' && navIdx===1){ buildHomeRows(); renderHome(); }
+  }catch(e){ /* عندنا أصلًا نسخة محفوظة ظاهرة على الشاشة، ما في داعي نزعج المستخدم بتنبيه */ }
+}
+function retryConnect(){
+  $('retry_btn').classList.add('off');
+  startWithFirstProfile();
+}
+$('retry_btn').addEventListener('click', retryConnect);
 async function boot(){
   applySettingsToUI(SettingsStore.load());
   const profiles = ProfileStore.load();
