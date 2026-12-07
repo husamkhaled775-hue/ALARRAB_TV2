@@ -339,35 +339,59 @@ class MainActivity : Activity() {
         // نوجّه هاي المفاتيح لصفحة الويب بنفس الطريقة بالضبط المستخدمة بباقي
         // الشاشات، حتى تتعامل معها منطق JS الموجود أصلًا (تبديل قنوات/EPG/تحسين
         // الصورة)، بدل ما تروح لمكان ما فيه شي يتعامل معها أصلًا.
+        //
+        // تصحيح ثاني (أهم من الأول): كنا نوجّه فقط مجموعة محددة سلفًا من الأكواد
+        // القياسية (DPAD_UP/DOWN/...). المشكلة: ريموتات التلفزيون الرخيصة/العامة
+        // (زي يلي بالفيديو المرسل) كتير منها لا ترسل كود "فوق" القياسي
+        // KEYCODE_DPAD_UP=19 أصلًا لزر السهم للأعلى — ترسل كود مختلف تمامًا خاص
+        // بالشركة المصنّعة. هيك كانت شاشة "اختبر ريموتك" (يلي بتعرض أي كود يوصل
+        // بدون فلترة عبر onNativeKeyProbe تحت) قادرة توري الكود الحقيقي، لكن
+        // المنطق هون (الفلتر فوق) ما كان يطابقه فيرجع لـsuper.dispatchKeyEvent()
+        // بصمت — فيظهر وكأنه زر "فوق" تحديدًا عالق أو ما يعمل شي، بينما باقي
+        // الأزرار (تحت/يمين/يسار/OK/رجوع) يلي أكوادها قياسية بتشتغل عادي. هذا
+        // يفسّر بالضبط لماذا ظلت شكوى "فوق" وحدها قائمة رغم كل الإصلاحات
+        // السابقة لهاي الدالة. الحل الجذري: نقلب المنطق من "قائمة سماح" لكود
+        // قياسي معروف إلى "قائمة منع" صغيرة لأكواد النظام المحجوزة فعليًا (صوت/
+        // طاقة/رجوع/هوم...) ونوجّه كل شي آخر — أي كود غير متوقع من أي ريموت —
+        // لصفحة الويب مباشرة، بدل ما نخمّن مسبقًا شو هي أكواد الأسهم.
         when (event.keyCode) {
-            android.view.KeyEvent.KEYCODE_DPAD_UP,
-            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
-            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
-            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
-            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
-            android.view.KeyEvent.KEYCODE_ENTER,
-            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
-            android.view.KeyEvent.KEYCODE_MENU,
-            80 /* 'p'/'P' تُستخدم أيضًا كبديل لفتح لوحة تحسين الصورة */ -> {
-                // نوجّه التركيز والمفتاح لصفحة الويب دايمًا (مش لـsurfaceView)، حتى
-                // لما يكون مشغّل الفيديو هو الطبقة الظاهرة — الـWebView بتتعامل مع
-                // الضغطة بمنطق JS الموجود أصلًا (تبديل قنوات/EPG/تحسين الصورة) حتى
-                // وهي مخفية بصريًا (View.GONE)، تمامًا متل ما بيصير مع ضغطة "رجوع"
-                // (onBackPressed) يلي أصلًا بتعمل evaluateJavascript عالويب وهي مخفية.
-                if (!web.hasFocus()) web.requestFocus()
-                web.dispatchKeyEvent(event)
-                // نرجّع "true" دايمًا هون (مش نتيرة web.dispatchKeyEvent الفعلية) — لأنه
-                // تبيّن إنه بعض أجهزة Android TV بترجّع "false" من WebView.dispatchKeyEvent
-                // لضغطة ACTION_UP تحديدًا (حتى لو JS تعامل معها بشكل صحيح بـkeydown)، وأندرويد
-                // بهاي الحالة بيكمّل بنفس حلقة التوزيع لبحث تركيز (focus-search) أصلي بديل —
-                // بالضبط نفس مشكلة "الريموت ما يستجيب" يلي هاد الدالة أصلًا مبنية لمنعها (راجع
-                // التعليق أعلاه). إرجاع true دايمًا يقفل هالمسار البديل كليًا ويضمن إنه
-                // صفحة الويب هي المتحكم الوحيد بهاي المفاتيح، بدون أي تأثير على منطق المشغّل
-                // (ما منلمسه هون إطلاقًا — فقط حالة playerVisible==false).
-                return true
+            // هاي الأكواد فقط نسيبها تروح لمسارها الأصلي بأندرويد (أو مسارها
+            // الخاص الموجود بمكان ثاني بالكود، متل زر الرجوع عبر onBackPressed):
+            android.view.KeyEvent.KEYCODE_BACK, // مسار خاص موجود أصلًا (onBackPressed) — لا نكرر التوجيه هون
+            android.view.KeyEvent.KEYCODE_HOME,
+            android.view.KeyEvent.KEYCODE_POWER,
+            android.view.KeyEvent.KEYCODE_VOLUME_UP,
+            android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
+            android.view.KeyEvent.KEYCODE_VOLUME_MUTE,
+            android.view.KeyEvent.KEYCODE_CAMERA,
+            android.view.KeyEvent.KEYCODE_CALL,
+            android.view.KeyEvent.KEYCODE_ENDCALL,
+            android.view.KeyEvent.KEYCODE_APP_SWITCH,
+            android.view.KeyEvent.KEYCODE_ASSIST,
+            android.view.KeyEvent.KEYCODE_VOICE_ASSIST,
+            android.view.KeyEvent.KEYCODE_SLEEP,
+            android.view.KeyEvent.KEYCODE_WAKEUP,
+            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_UP,
+            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_DOWN,
+            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_LEFT,
+            android.view.KeyEvent.KEYCODE_SYSTEM_NAVIGATION_RIGHT -> {
+                return super.dispatchKeyEvent(event)
             }
         }
-        return super.dispatchKeyEvent(event)
+        // أي كود ثاني (معروف أو غير معروف/خاص بالشركة المصنّعة) نوجّهه لصفحة
+        // الويب مباشرة — نفس المنطق يلي كان مطبّق بس على الأكواد القياسية بس،
+        // صار الآن الافتراضي العام لأي زر غير محجوز.
+        if (!web.hasFocus()) web.requestFocus()
+        web.dispatchKeyEvent(event)
+        // نرجّع "true" دايمًا هون (مش نتيجة web.dispatchKeyEvent الفعلية) — لأنه
+        // تبيّن إنه بعض أجهزة Android TV بترجّع "false" من WebView.dispatchKeyEvent
+        // لضغطة ACTION_UP تحديدًا (حتى لو JS تعامل معها بشكل صحيح بـkeydown)، وأندرويد
+        // بهاي الحالة بيكمّل بنفس حلقة التوزيع لبحث تركيز (focus-search) أصلي بديل —
+        // بالضبط نفس مشكلة "الريموت ما يستجيب" يلي هاد الدالة أصلًا مبنية لمنعها (راجع
+        // التعليق أعلاه). إرجاع true دايمًا يقفل هالمسار البديل كليًا ويضمن إنه
+        // صفحة الويب هي المتحكم الوحيد بهاي المفاتيح، بدون أي تأثير على منطق المشغّل
+        // (ما منلمسه هون إطلاقًا — فقط حالة playerVisible==false).
+        return true
     }
 
     // ---------------- دعم ريموتات "الماوس الهوائي" (Air Mouse) ----------------

@@ -1674,6 +1674,24 @@ function activateCurrent(){
 
 function isBackKey(e){ return e.key==='Backspace'||e.key==='Escape'||e.keyCode===4||e.keyCode===27||e.keyCode===8; }
 
+// حارس عام إضافي (طبقة capture، تُنفَّذ قبل أي مستمع "keydown" ثاني بالصفحة):
+// أي شاشة أو حالة جوا التطبيق ما عندها منطق صريح يتعامل مع سهم معيّن (وما
+// استدعت preventDefault()) كانت بترجع بصمت، وبهاي الحالة متصفح الـWebView نفسه
+// كان ينفّذ سلوكه الافتراضي (تمرير/سحب الصفحة لفوق أو بحث تركيز أصلي بديل) —
+// وهذا بالضبط اللي كان يبين للمستخدم وكأنه "الريموت علق" أو "زر فوق ما يسوي
+// شي"، رغم إنه الضغطة نفسها وصلت *للصفحة* منيح (أثبتنا هذا بشاشة "اختبر
+// ريموتك"). هالحارس يمنع هالسلوك الافتراضي نهائيًا لأي سهم/OK بكل الشاشات،
+// إلا وانت فعليًا عم تكتب بحقل نص (عشان ما نكسر حركة المؤشر العادية بالكتابة)
+document.addEventListener('keydown', function(e){
+  const t = e.target;
+  const isTyping = t && (t.tagName==='INPUT' || t.tagName==='TEXTAREA' || t.isContentEditable);
+  if(isTyping) return;
+  const kc=e.keyCode;
+  const isNavKey = e.key==='ArrowUp'||e.key==='ArrowDown'||e.key==='ArrowLeft'||e.key==='ArrowRight'||
+                   e.key==='Enter'||kc===38||kc===40||kc===37||kc===39||kc===13||kc===23||kc===66;
+  if(isNavKey) e.preventDefault();
+}, true);
+
 document.addEventListener('keydown', function(e){
   const kc=e.keyCode;
   const K_LEFT = e.key==='ArrowLeft'||kc===37, K_RIGHT=e.key==='ArrowRight'||kc===39;
@@ -1752,6 +1770,11 @@ document.addEventListener('keydown', function(e){
   if(EPGNOW.open){
     if(isBackKey(e)){ closeEpgNow(); e.preventDefault(); return; }
     if(K_DOWN){ openEpgSched(EPGNOW.ch); e.preventDefault(); return; }
+    // أي سهم ثاني (فوق/يمين/يسار) أو OK هون ما إله فعل محدد بهاي اللوحة
+    // المصغّرة، بس لازم نوقف السلوك الافتراضي لمتصفح الـWebView (تمرير/سحب
+    // الصفحة) وإلا بيظهر وكأنه الريموت "علق" بينما الحقيقة إنه المتصفح نفسه
+    // عم يعمل شي تلقائي ما ظهر أثره بوضوح
+    if(K_UP||K_LEFT||K_RIGHT||K_OK){ e.preventDefault(); }
     return;
   }
   if(PIC.open){
@@ -1866,6 +1889,13 @@ document.addEventListener('keydown', function(e){
     else if(K_RIGHT){ moveNav(1); e.preventDefault(); }
     else if(K_DOWN){ zone='row'; rowIdx=0; itemIdx=0; focusRowItem(); e.preventDefault(); }
     else if(K_OK){ activateCurrent(); e.preventDefault(); }
+    // شريط التنقل العلوي هو أعلى مستوى بالشاشة الرئيسية، فما في وين "نطلع"
+    // فوقه أكثر — بس برضو لازم نمنع السلوك الافتراضي لمتصفح الـWebView هون
+    // (كان قبل هالسطر يرجع بصمت بدون preventDefault، فأي تمرير/سحب تلقائي
+    // كان المتصفح يسوّيه عند ضغطة "فوق" غير المتعامل معها كان يبين وكأنه
+    // الريموت "علق" أو الشاشة قفزت بشكل غريب، رغم إنه فعليًا منطقيًا التنقل
+    // لفوق هون مفروض ما يعمل شي أصلًا)
+    else if(K_UP){ e.preventDefault(); }
     return;
   }
   if(zone==='row'){
