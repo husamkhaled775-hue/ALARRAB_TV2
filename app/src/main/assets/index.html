@@ -204,15 +204,41 @@
   .ltile.foc{transform:scale(1.07);border-color:var(--accent);z-index:3;box-shadow:0 8px 22px rgba(0,0,0,.55)}
   .ltv_empty{color:var(--txt-dim);font-size:14px;padding:30px 10px}
 
-  /* شاشة تشغيل القناة — معاينة فقط حاليًا، البث الفعلي سيُبنى مع فيديو المشغل القادم */
-  #liveplayer{position:fixed;inset:0;z-index:160;background:#000;display:flex;align-items:center;justify-content:center}
+  /* شاشة تشغيل القناة — الفيديو الأصلي (videoView) يترسم تحت صفحة الويب تمامًا،
+     فخلفية هاي اللوحة لازم تبقى شفّافة حتى يظهر الفيديو من تحتها (انظر تعليق
+     web.setBackgroundColor بـMainActivity.kt) */
+  #liveplayer{position:fixed;inset:0;z-index:160;background:transparent;display:flex;align-items:center;justify-content:center;pointer-events:none}
   #liveplayer.off{display:none}
   #lp_logo{max-width:40%;max-height:40%;object-fit:contain;opacity:.92}
   #lp_badge{position:absolute;left:30px;bottom:30px;display:flex;flex-direction:column;gap:4px}
   #lp_badge .lpname{font-size:19px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.7)}
   #lp_badge .lpnote{font-size:12px;color:var(--txt-dim)}
-  #lp_spin{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  #lp_spin{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.4)}
   #lp_spin.off{display:none}
+
+  /* ---- لوحة تحكم المشغّل الحيّة (OSD) — مبنية حرفيًا حسب الفيديو المرجعي الثاني:
+     شريط علوي (شعار+اسم قناة+اسم برنامج يسار، شارة الدقة يمين) وشريط أزرار سفلي ---- */
+  #lp_osdtop{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;
+    padding:22px 28px;background:linear-gradient(rgba(0,0,0,.65),transparent);opacity:0;transition:opacity .2s}
+  #lp_osdtop.show{opacity:1}
+  #lp_osdtop_left{display:flex;align-items:center;gap:10px;min-width:0}
+  #lp_osd_logo{width:28px;height:28px;object-fit:contain;border-radius:4px;background:#12131a;flex:none}
+  .lp_osd_names{min-width:0}
+  .lp_osd_chname{font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+  .lp_osd_prog{font-size:12.5px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+  #lp_osdtop_right{display:flex;gap:8px;flex:none}
+  .lp_badge_pill{font-size:11px;font-weight:700;color:#fff;background:rgba(255,255,255,.14);border-radius:5px;padding:3px 7px;letter-spacing:.3px}
+  .lp_badge_pill.off{display:none}
+
+  #lp_osdbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;
+    padding:18px 30px 26px;background:linear-gradient(transparent,rgba(0,0,0,.72));opacity:0;transition:opacity .2s;pointer-events:none}
+  #lp_osdbar.show{opacity:1;pointer-events:auto}
+  .lp_osd_group{display:flex;align-items:center;gap:14px}
+  .lp_osd_btn{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;
+    justify-content:center;color:#fff;font-size:17px;flex:none;border:2px solid transparent}
+  .lp_osd_btn.big{width:54px;height:54px;background:#fff;color:#111;font-size:20px}
+  .lp_osd_btn.foc{border-color:var(--accent);background:rgba(255,255,255,.26)}
+  .lp_osd_btn.foc.big{border-color:var(--accent)}
 
   /* قائمة تبديل القنوات داخل نفس التصنيف */
   #chsw{position:fixed;left:0;top:0;bottom:0;width:640px;z-index:170;background:rgba(10,11,15,.92);backdrop-filter:blur(6px);display:flex;flex-direction:column;padding:26px 0 0}
@@ -247,6 +273,22 @@
   #ltvsearch.off{display:none}
   #ltvsearch input{width:520px;height:52px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#0e0f13;color:#fff;padding:0 18px;font-size:16px;margin-bottom:24px}
   #ltvsearch input:focus{outline:2px solid var(--accent)}
+
+  /* شاشة البحث الموحّد (قنوات + أفلام + مسلسلات معًا) — زر "بحث" بالقائمة الرئيسية */
+  #gsearch{position:fixed;inset:0;z-index:180;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding-top:80px}
+  #gsearch.off{display:none}
+  #gsearch input{width:560px;height:52px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#0e0f13;color:#fff;padding:0 18px;font-size:16px;margin-bottom:18px;flex:none}
+  #gsearch input:focus{outline:2px solid var(--accent)}
+  #gs_results{width:720px;max-width:92vw;flex:1;overflow-y:auto;padding-bottom:40px}
+  #gs_results::-webkit-scrollbar{display:none}
+  .gsrow{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:10px;cursor:pointer}
+  .gsrow.foc{background:rgba(255,255,255,.12)}
+  .gsrow .gsimg{width:54px;height:54px;border-radius:8px;background:#111219;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+  .gsrow .gsimg img{max-width:100%;max-height:100%;object-fit:contain}
+  .gsrow .gsinfo{min-width:0;flex:1}
+  .gsrow .gsname{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gsrow .gstag{font-size:11px;font-weight:800;color:var(--accent);margin-top:2px}
+  .gs_empty{color:var(--txt-dim);font-size:13.5px;padding:20px 4px}
 
   /* ---------------- الإعدادات ---------------- */
   #settings{position:fixed;inset:0;z-index:120;background:var(--bg);display:flex;padding-top:96px}
@@ -388,12 +430,49 @@
     <input id="ltvsearch_input" placeholder="Search...">
   </div>
 
+  <!-- بحث موحّد: قنوات + أفلام + مسلسلات بنتيجة واحدة، من زر "بحث" بالقائمة الرئيسية -->
+  <div id="gsearch" class="off">
+    <input id="gsearch_input" placeholder="Search...">
+    <div id="gs_results"></div>
+  </div>
+
   <div id="liveplayer" class="off">
     <div id="lp_spin" class="off"><div class="sp"></div></div>
     <img id="lp_logo">
     <div id="lp_badge">
       <div class="lpname" id="lp_name"></div>
       <div class="lpnote" data-k="preview_only_note">Preview only — real playback will be enabled with the upcoming player screen video</div>
+    </div>
+    <!-- لوحة تحكم المشغّل الحيّة (OSD) — حرفيًا حسب الفيديو المرجعي: تظهر بضغطة
+         أي سهم/OK، تختفي تلقائيًا، وتُلاحَق بالريموت (انظر osdKeydown بالجافاسكربت) -->
+    <div id="lp_osdtop">
+      <div id="lp_osdtop_left">
+        <img id="lp_osd_logo">
+        <div class="lp_osd_names">
+          <div class="lp_osd_chname" id="lp_osd_chname"></div>
+          <div class="lp_osd_prog" id="lp_osd_prog"></div>
+        </div>
+      </div>
+      <div id="lp_osdtop_right">
+        <span class="lp_badge_pill off" id="lp_res_badge"></span>
+      </div>
+    </div>
+    <div id="lp_osdbar">
+      <div class="lp_osd_group">
+        <div class="lp_osd_btn" data-act="fav" id="osd_fav">♡</div>
+      </div>
+      <div class="lp_osd_group">
+        <div class="lp_osd_btn" data-act="rew" id="osd_rew">⏪</div>
+        <div class="lp_osd_btn" data-act="list" id="osd_list">☰</div>
+        <div class="lp_osd_btn big" data-act="play" id="osd_play">⏸</div>
+        <div class="lp_osd_btn" data-act="chup" id="osd_chup">⬆</div>
+        <div class="lp_osd_btn" data-act="settings" id="osd_settings">⚙</div>
+        <div class="lp_osd_btn" data-act="info" id="osd_info">ⓘ</div>
+      </div>
+      <div class="lp_osd_group">
+        <div class="lp_osd_btn" data-act="stop" id="osd_stop">■</div>
+        <div class="lp_osd_btn" data-act="rec" id="osd_rec">●</div>
+      </div>
     </div>
   </div>
 
@@ -606,6 +685,7 @@ async function fetchShortEpg(ch){
     const list = (r&&r.epg_listings)||[];
     ch._epg = list.map(e=>({
       title: dec(e.title||'') || '',
+      desc: dec(e.description||'') || '',
       start: +(e.start_timestamp||0), stop: +(e.stop_timestamp||0),
       startStr: (e.start||'').slice(11,16)
     }));
@@ -905,6 +985,9 @@ const STR = {
     ltv_organize:'Organize system categories', ltv_sort:'Sort by', ltv_sort_default:'Default', ltv_sort_name:'Name',
     ltv_search:'Search', ltv_all:'All channels', ltv_recent_added:'Recently added', ltv_favorites:'Favorites', ltv_recent:'Recent',
     ltv_no_program:'No program found', ltv_no_title:'No title available',
+    // لوحة تحكم المشغّل الحيّة (OSD) فوق الفيديو — حرفيًا حسب الفيديو المرجعي الثاني
+    osd_unknown_program:'Unknown program', osd_no_desc:'No description available',
+    osd_no_seek_live:'Not available on a live stream', osd_fav_added:'Added to favorites', osd_fav_removed:'Removed from favorites',
     active_now:'Active now', switch_word:'Switch', account_already_active:'This account is already active',
     switching:'Switching...', switch_fail:'Could not connect to this account',
     add_new_sub:'Add new subscription', max3_subs:'Maximum 3 subscriptions', xtream_or_m3u:'Xtream or M3U',
@@ -972,6 +1055,8 @@ const STR = {
     ltv_organize:'ترتيب التصنيفات', ltv_sort:'فرز حسب', ltv_sort_default:'الافتراضي', ltv_sort_name:'الاسم',
     ltv_search:'بحث', ltv_all:'كل القنوات', ltv_recent_added:'أضيف حديثًا', ltv_favorites:'المفضلة', ltv_recent:'الأخيرة',
     ltv_no_program:'لا يوجد برنامج', ltv_no_title:'لا يوجد عنوان متاح',
+    osd_unknown_program:'برنامج غير معروف', osd_no_desc:'لا يوجد وصف متاح',
+    osd_no_seek_live:'غير متاح على البث المباشر', osd_fav_added:'أُضيفت للمفضلة', osd_fav_removed:'أُزيلت من المفضلة',
     active_now:'نشط الآن', switch_word:'تبديل', account_already_active:'هذا الحساب مفعّل حاليًا',
     switching:'جاري التبديل...', switch_fail:'تعذّر الاتصال بهذا الحساب',
     add_new_sub:'إضافة اشتراك جديد', max3_subs:'الحد الأقصى 3 اشتراكات', xtream_or_m3u:'Xtream أو M3U',
@@ -1186,6 +1271,7 @@ function activateCurrent(){
     if(a==='settings') openSettings();
     else if(a==='home'){ zone='row'; rowIdx=0; itemIdx=0; focusRowItem(); }
     else if(a==='live'){ openLiveTV(); }
+    else if(a==='search'){ openGlobalSearch(); }
     else toast(t('section_prefix')+' "'+a+'" '+t('coming_future_video'));
     return;
   }
@@ -1218,6 +1304,24 @@ document.addEventListener('keydown', function(e){
 
   if(!$('ltvsearch').classList.contains('off')) return; // يُدار بالكامل عبر مستمع خاص على حقل الإدخال
 
+  if(!$('gsearch').classList.contains('off')){
+    // الكتابة بالحقل ورجوعه نفسه مُدارين عبر مستمع خاص عليه (gsearch_input)؛
+    // هون بس نحدد التنقل جوا قائمة النتائج بعد ما ينتقل التركيز لها
+    if(isBackKey(e)){
+      if(GS.idx>=0){ GS.idx=-1; gsFocusApply(); $('gsearch_input').focus(); }
+      else closeGlobalSearch();
+      e.preventDefault(); return;
+    }
+    if(K_DOWN && GS.idx>=0 && GS.idx<GS.results.length-1){ GS.idx++; gsFocusApply(); e.preventDefault(); return; }
+    if(K_UP && GS.idx>=0){
+      if(GS.idx===0){ GS.idx=-1; gsFocusApply(); $('gsearch_input').focus(); }
+      else { GS.idx--; gsFocusApply(); }
+      e.preventDefault(); return;
+    }
+    if(K_OK && GS.idx>=0){ gsActivate(); e.preventDefault(); return; }
+    return;
+  }
+
   if(CHSW.open){
     if(isBackKey(e)){ closeSwitcher(); e.preventDefault(); return; }
     if(K_UP){ chswMove(-1); e.preventDefault(); }
@@ -1228,8 +1332,17 @@ document.addEventListener('keydown', function(e){
     return;
   }
   if(!$('liveplayer').classList.contains('off')){
-    if(isBackKey(e)){ closePlayerToGrid(); e.preventDefault(); return; }
-    if(K_UP||K_DOWN||K_LEFT||K_RIGHT||K_OK){ openSwitcher(); e.preventDefault(); }
+    if(isBackKey(e)){
+      if(OSD.visible){ osdHide(); e.preventDefault(); return; }
+      closePlayerToGrid(); e.preventDefault(); return;
+    }
+    // سهم فوق/تحت بيفتح لوحة تبديل القنوات مباشرة (نفس وظيفة زر "☰" بلوحة
+    // التحكم)، بغض النظر عن ظهورها حاليًا أو لأ
+    if(K_UP||K_DOWN){ openSwitcher(); e.preventDefault(); return; }
+    if(!OSD.visible){ osdShow(); e.preventDefault(); return; }
+    if(K_LEFT){ osdMove(-1); e.preventDefault(); }
+    else if(K_RIGHT){ osdMove(1); e.preventDefault(); }
+    else if(K_OK){ osdActivate(); e.preventDefault(); }
     return;
   }
   if(SET.open){
@@ -1450,6 +1563,14 @@ const LiveFavCats = {
   has(id){ return this.load().includes(String(id)) },
   toggle(id){ let l=this.load(); id=String(id); const i=l.indexOf(id); if(i>=0) l.splice(i,1); else l.push(id); try{localStorage.setItem(this.key(),JSON.stringify(l))}catch(e){} return i<0 }
 };
+// مفضّلة لكل قناة بمفردها (زر القلب ♡ بلوحة تحكم المشغّل — حسب الفيديو المرجعي)،
+// بخلاف LiveFavCats يلي هو تصنيف كامل. تظهر القناة بقسم "المفضلة" لو كانت هي أو تصنيفها مفضّل.
+const LiveFavChannels = {
+  key(){ return 'atv2_fav_channels' },
+  load(){ try{ return JSON.parse(localStorage.getItem(this.key())||'[]') }catch(e){ return [] } },
+  has(id){ return this.load().includes(String(id)) },
+  toggle(id){ let l=this.load(); id=String(id); const i=l.indexOf(id); if(i>=0) l.splice(i,1); else l.push(id); try{localStorage.setItem(this.key(),JSON.stringify(l))}catch(e){} return i<0 }
+};
 const RecentCh = {
   key(){ return 'atv2_recent_ch' },
   load(){ try{ return JSON.parse(localStorage.getItem(this.key())||'[]') }catch(e){ return [] } },
@@ -1470,7 +1591,7 @@ function ltvChannelsOf(catKey){
   const all = ltvAllChannels();
   if(catKey==='all') return all;
   if(catKey==='__recentadded') return [...all].sort((a,b)=>(b.added||0)-(a.added||0)).slice(0,40);
-  if(catKey==='__favorites'){ return all.filter(c=>LiveFavCats.has(c.categoryId)); }
+  if(catKey==='__favorites'){ return all.filter(c=>LiveFavCats.has(c.categoryId)||LiveFavChannels.has(c.id)); }
   if(catKey==='__recent'){ const ids=RecentCh.load(); return ids.map(id=>all.find(c=>String(c.id)===id)).filter(Boolean); }
   return all.filter(c=>String(c.categoryId)===String(catKey));
 }
@@ -1682,6 +1803,7 @@ function openPlayer(ch){
   $('liveplayer').classList.remove('off');
   clearTimeout(LTV._zapT);
   LTV._zapT = setTimeout(()=>{ $('lp_spin').classList.add('off'); }, 900);
+  osdResetForChannel(ch);
   if(NAT){
     // notifyBack=true: إذا ضغط المستخدم "رجوع" وهو بمشغّل الفيديو الأصلي،
     // نطلب من الكود الأصلي يرجّع أيضًا حدث "رجوع" لصفحة الويب حتى تغلق
@@ -1692,6 +1814,7 @@ function openPlayer(ch){
 }
 function closePlayerToGrid(){
   $('liveplayer').classList.add('off');
+  osdHide();
   closeSwitcher();
   if(NAT){ try{ Native.stopVideo(); }catch(e){} }
 }
@@ -1703,25 +1826,105 @@ function chswCatKeyForPlaying(){
   return ch.categoryId!=null ? String(ch.categoryId) : LTV.catKey;
 }
 async function openSwitcher(){
+  osdHide();
   CHSW.open=true; CHSW.catKey = chswCatKeyForPlaying();
   CHSW.list = ltvChannelsOf(CHSW.catKey);
   const playingIdx = CHSW.list.findIndex(c=>LTV.playing && String(c.id)===String(LTV.playing.id));
   CHSW.idx = playingIdx>=0 ? playingIdx : 0;
   renderSwitcherList();
   $('chsw').classList.remove('off'); $('chsw_panel').classList.remove('off');
-  // المشغّل الأصلي يغطي صفحة الويب بالكامل، فلازم نخفيه مؤقتًا حتى تظهر
-  // لوحة تبديل القنوات (البث يستمر بالخلفية، فقط العرض يتوقف لحظيًا)
-  if(NAT){ try{ Native.setPlayerOverlayVisible(false); }catch(e){} }
   await renderSwitcherPanel();
   chswFocus();
 }
 function closeSwitcher(){
   CHSW.open=false;
   $('chsw').classList.add('off'); $('chsw_panel').classList.add('off');
-  // نعيد إظهار الفيديو الأصلي فقط إذا لسا شاشة التشغيل مفتوحة (مو إذا كنا
-  // بصدد إغلاقها بالكامل عبر closePlayerToGrid، اللي بيطفي liveplayer قبل ما يستدعي هاد)
-  if(NAT && !$('liveplayer').classList.contains('off')){
-    try{ Native.setPlayerOverlayVisible(true); }catch(e){}
+}
+
+/* ---------------- لوحة تحكم المشغّل الحيّة (OSD) فوق الفيديو ----------------
+   مبنية حرفيًا حسب الفيديو المرجعي الثاني: شريط علوي (شعار+اسم قناة+اسم برنامج،
+   شارة الدقة) وشريط أزرار سفلي (مفضّلة/إرجاع/قائمة/تشغيل-إيقاف/قناة تالية/
+   إعدادات/معلومات/إيقاف/تسجيل). تظهر بأي ضغطة سهم أو OK وتختفي تلقائيًا. */
+const OSD_BTNS = ['fav','rew','list','play','chup','settings','info','stop','rec'];
+let OSD = { visible:false, idx:3, playing:true, hideT:null };
+function osdResetForChannel(ch){
+  OSD.playing = true;
+  $('osd_play').textContent = '⏸';
+  $('osd_fav').textContent = LiveFavChannels.has(ch.id) ? '♥' : '♡';
+  $('lp_osd_logo').src = ch.logo||'';
+  $('lp_osd_chname').textContent = chDisplayName(ch.name);
+  $('lp_osd_prog').textContent = t('osd_unknown_program');
+  $('lp_res_badge').classList.add('off');
+  osdHide();
+  fetchShortEpg(ch).then(epg=>{
+    if(!LTV.playing || LTV.playing.id!==ch.id) return;
+    const now = epg.find(e=>epgNowPct(e)!=null);
+    $('lp_osd_prog').textContent = (now && now.title) ? now.title : t('osd_unknown_program');
+  });
+}
+// تُستدعى من MainActivity.kt (onNativeVideoInfo) بعد كل تغيّر بأبعاد الفيديو الفعلية —
+// القيمة الوحيدة الموثوقة اللي MediaPlayer بيوفّرها فعلًا (معدّل الإطارات/FPS ما إله
+// واجهة قياسية بـMediaPlayer، فما نعرضه تجنّبًا لرقم مخمّن/غير حقيقي)
+function onNativeVideoInfo(w,h){
+  const el = $('lp_res_badge'); if(!el) return;
+  el.textContent = w+'x'+h; el.classList.remove('off');
+}
+function osdShow(){
+  if(!OSD.visible){ OSD.visible=true; $('lp_osdtop').classList.add('show'); $('lp_osdbar').classList.add('show'); osdFocusApply(); }
+  clearTimeout(OSD.hideT);
+  OSD.hideT = setTimeout(osdHide, 5000);
+}
+function osdHide(){
+  OSD.visible=false; clearTimeout(OSD.hideT);
+  $('lp_osdtop').classList.remove('show'); $('lp_osdbar').classList.remove('show');
+}
+function osdFocusApply(){
+  document.querySelectorAll('.lp_osd_btn').forEach(b=>b.classList.remove('foc'));
+  const el = $('osd_'+OSD_BTNS[OSD.idx]); if(el) el.classList.add('foc');
+}
+function osdMove(dir){
+  let n=OSD.idx+dir; const max=OSD_BTNS.length-1;
+  if(n<0) n=0; if(n>max) n=max;
+  OSD.idx=n; osdFocusApply();
+  clearTimeout(OSD.hideT); OSD.hideT = setTimeout(osdHide, 5000);
+}
+function osdChannelUp(){
+  const ch = LTV.playing; if(!ch) return;
+  const list = ltvChannelsOf(chswCatKeyForPlaying());
+  const idx = list.findIndex(c=>String(c.id)===String(ch.id));
+  const next = list[(idx+1+list.length)%list.length];
+  if(next) openPlayer(next);
+}
+function osdActivate(){
+  const act = OSD_BTNS[OSD.idx];
+  const ch = LTV.playing;
+  if(act==='fav'){
+    if(!ch) return;
+    const added = LiveFavChannels.toggle(ch.id);
+    $('osd_fav').textContent = added ? '♥' : '♡';
+    toast(t(added ? 'osd_fav_added' : 'osd_fav_removed'));
+  } else if(act==='rew'){
+    toast(t('osd_no_seek_live'));
+  } else if(act==='list'){
+    openSwitcher();
+  } else if(act==='play'){
+    OSD.playing = !OSD.playing;
+    $('osd_play').textContent = OSD.playing ? '⏸' : '▶';
+    if(NAT){ try{ OSD.playing ? Native.resumeVideo() : Native.pauseVideo(); }catch(e){} }
+    osdShow();
+  } else if(act==='chup'){
+    osdChannelUp();
+  } else if(act==='settings'){
+    toast(t('coming_soon'));
+  } else if(act==='info'){
+    const now = ch && ch._epg ? ch._epg.find(e=>epgNowPct(e)!=null) : null;
+    toast((now && now.desc) ? now.desc : t('osd_no_desc'));
+  } else if(act==='stop'){
+    closePlayerToGrid();
+  } else if(act==='rec'){
+    // تسجيل DVR فعلي غير مبني بهذي الجولة — يحتاج بنية تحتية منفصلة بالكامل
+    // (كتابة مقاطع البث لتخزين الجهاز) لسه ما انبنت
+    toast(t('coming_soon'));
   }
 }
 function renderSwitcherList(){
@@ -1805,6 +2008,69 @@ function runLtvSearch(q){
 $('ltvsearch_input').addEventListener('keydown', function(e){
   if(e.key==='Enter'){ runLtvSearch(this.value); e.preventDefault(); e.stopPropagation(); }
   else if(isBackKey(e)){ closeLtvSearch(); ltvFocusSide(); e.preventDefault(); e.stopPropagation(); }
+});
+
+/* ---------------- البحث الموحّد (قنوات + أفلام + مسلسلات معًا) ----------------
+   زر "بحث" بالقائمة الرئيسية — كان مجرد "قريبًا"، صار يفتح هاي الشاشة ويبحث
+   بالاسم عبر القنوات الحيّة والأفلام والمسلسلات كلها دفعة وحدة. */
+let GS = { results: [], idx: -1 };
+function openGlobalSearch(){
+  GS.results = []; GS.idx = -1;
+  $('gsearch_input').value = '';
+  $('gs_results').innerHTML = '';
+  $('gsearch').classList.remove('off');
+  $('gsearch_input').focus();
+}
+function closeGlobalSearch(){ $('gsearch').classList.add('off'); }
+function runGlobalSearch(q){
+  q = (q||'').trim().toLowerCase();
+  const live = (SRC.type==='xtream' ? (CAT.live||[]) : (CAT.vod||[])).map(c=>({item:c, type:'live'}));
+  const vod = (CAT.vod||[]).map(c=>({item:c, type:'movie'}));
+  const series = (CAT.series||[]).map(c=>({item:c, type:'series'}));
+  // لمصدر M3U (مو Xtream) القنوات والأفلام نفس القائمة (CAT.vod) — نتجنّب تكرارها
+  const pool = SRC.type==='xtream' ? [...live, ...vod, ...series] : [...vod];
+  GS.results = q ? pool.filter(r=>(r.item.name||'').toLowerCase().includes(q)) : [];
+  GS.idx = -1;
+  gsRenderResults(q);
+}
+function gsTypeLabel(type){
+  return type==='live' ? t('nav_live') : type==='movie' ? t('nav_movies') : t('nav_series');
+}
+function gsRenderResults(q){
+  const wrap = $('gs_results');
+  if(!GS.results.length){
+    wrap.innerHTML = q ? `<div class="gs_empty">"${esc(q)}" — 0 result</div>` : '';
+    return;
+  }
+  wrap.innerHTML = GS.results.map((r,i)=>`
+    <div class="gsrow" data-i="${i}">
+      <div class="gsimg">${r.item.logo ? `<img src="${esc(r.item.logo)}">` : ''}</div>
+      <div class="gsinfo">
+        <div class="gsname">${esc(chDisplayName(r.item.name))}</div>
+        <div class="gstag">${esc(gsTypeLabel(r.type))}</div>
+      </div>
+    </div>`).join('');
+}
+function gsFocusApply(){
+  const rows = $('gs_results').querySelectorAll('.gsrow');
+  rows.forEach(r=>r.classList.remove('foc'));
+  if(GS.idx>=0 && rows[GS.idx]){ rows[GS.idx].classList.add('foc'); rows[GS.idx].scrollIntoView({block:'nearest'}); }
+}
+function gsActivate(){
+  const r = GS.results[GS.idx]; if(!r) return;
+  if(r.type==='live'){ closeGlobalSearch(); openLiveTV(); openPlayer(r.item); }
+  else{ closeGlobalSearch(); openDetail(r.item, r.type==='movie'); }
+}
+$('gsearch_input').addEventListener('keydown', function(e){
+  if(e.key==='Enter'){ runGlobalSearch(this.value); e.preventDefault(); e.stopPropagation(); }
+  else if(isBackKey(e)){ closeGlobalSearch(); e.preventDefault(); e.stopPropagation(); }
+  else if(e.key==='ArrowDown'||e.keyCode===40){
+    if(GS.results.length){ GS.idx=0; this.blur(); gsFocusApply(); e.preventDefault(); e.stopPropagation(); }
+  }
+});
+$('gs_results').addEventListener('click', function(e){
+  const row = e.target.closest('.gsrow'); if(!row) return;
+  GS.idx = +row.dataset.i; gsActivate();
 });
 
 /* ---------------- تفويض النقر/اللمس لشاشة البث المباشر ---------------- */
