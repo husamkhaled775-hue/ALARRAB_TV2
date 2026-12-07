@@ -108,6 +108,20 @@
   #dbglog_body{flex:1;overflow-y:auto;white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.5;color:#c8e6c9;background:#0a0a0a;border-radius:10px;padding:18px;direction:ltr;text-align:left}
   #dbglog_close{margin-top:16px;align-self:flex-start;padding:10px 26px;border-radius:8px;background:var(--pill);color:var(--txt);font-size:14px;font-weight:700;border:none}
   #dbglog_close:focus{outline:2px solid var(--accent)}
+  /* ---------------- "Test your remote" (تُفتح من Settings -> Remote control) ----------------
+     ما في فيديو مرجعي يوري شكل هاي الشاشة فعليًا بعد ما تُفتح (الفيديو عرض بس
+     اسمها بقائمة الإعدادات) — بنينا أبسط تصميم وظيفي ممكن، بدل اختراع تصميم
+     مفصّل ما إله مرجع حقيقي. */
+  #remotetest{position:fixed;inset:0;z-index:250;background:rgba(0,0,0,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:34px;text-align:center}
+  #remotetest.off{display:none}
+  #remotetest_head{font-size:18px;font-weight:700;margin-bottom:6px;color:var(--txt)}
+  #remotetest_hint{font-size:13px;color:var(--txt-dim);margin-bottom:28px}
+  #remotetest_last{font-size:40px;font-weight:800;color:var(--accent);min-height:52px;margin-bottom:10px}
+  #remotetest_code{font-size:14px;color:var(--txt-dim);margin-bottom:28px;direction:ltr}
+  #remotetest_hist{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:700px;margin-bottom:28px}
+  #remotetest_hist span{background:var(--pill);border-radius:6px;padding:6px 12px;font-size:13px;color:var(--txt-dim)}
+  #remotetest_close{padding:10px 26px;border-radius:8px;background:var(--pill);color:var(--txt);font-size:14px;font-weight:700;border:none}
+  #remotetest_close:focus{outline:2px solid var(--accent)}
   .lfield{margin-bottom:12px}
   .lfield label{display:block;font-size:12.5px;color:var(--txt-dim);margin-bottom:5px}
   .lfield input{width:100%;height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#0e0f13;color:#fff;padding:0 12px;font-size:14px}
@@ -564,6 +578,16 @@
     <div id="dbglog_head" data-k="dbg_title">سجلّ تشخيص التشغيل</div>
     <pre id="dbglog_body"></pre>
     <button id="dbglog_close" tabindex="0" data-k="dbg_close">إغلاق</button>
+  </div>
+
+  <!-- اختبار الريموت: يعرض فورًا أي زر فعلي يوصل للتطبيق — Settings > Remote control -->
+  <div id="remotetest" class="off">
+    <div id="remotetest_head" data-k="rtest_title">Test your remote</div>
+    <div id="remotetest_hint" data-k="rtest_hint">Press any button on your remote</div>
+    <div id="remotetest_last">—</div>
+    <div id="remotetest_code"></div>
+    <div id="remotetest_hist"></div>
+    <button id="remotetest_close" tabindex="0" data-k="dbg_close">إغلاق</button>
   </div>
 
   <div id="toast"></div>
@@ -1157,6 +1181,19 @@ const STR = {
     check_update_title:'Check for app update', check_update_desc:'Checks if a newer build is published and opens it for download',
     dbg_log_title:'Playback debug log', dbg_log_desc:'Shows the last steps of the latest playback attempt (for diagnosing crashes)',
     dbg_title:'Playback debug log', dbg_close:'Close',
+    sec_remote:'Remote control',
+    remote_series_title:'Series', remote_series_desc:'Playback shortcuts when the controls are hidden',
+    remote_series_val:'Left/Right: previous/next channel',
+    remote_replay_title:'Replay', remote_replay_desc:'Playback shortcuts when the controls are hidden',
+    remote_replay_val:'Left/Right: rewind/forward',
+    remote_chlist_title:'Player channel list', remote_chlist_desc:'Keys for the channel list beside the player or shown over the video',
+    remote_chlist_val:'Up/Down/Left/Right: open channel switcher',
+    remote_fixed_note:"This app uses one fixed remote mapping for now — there is no key-remapping screen yet to change which button does what (shown here for reference, matching the layout above).",
+    rtest_title:'Test your remote', rtest_hint:'Press any button on your remote',
+    rtest_desc:'Identify the buttons your remote actually sends to the app',
+    rtest_restore_title:'Restore all remote settings', rtest_restore_desc:'Resets the skip duration (buttons) back to its default',
+    rtest_restore_done:'Remote settings restored to default',
+    key_up:'Up', key_down:'Down', key_left:'Left', key_right:'Right', key_ok:'OK', key_back:'Back', key_menu:'Menu', key_unknown:'Unknown key',
     checking_update:'Checking for updates…', update_available_toast:'A new version is available — opening download…',
     up_to_date_toast:'You already have the latest version', update_check_failed:'Could not check for updates right now',
     refreshing_all:'Refreshing all content...',
@@ -1257,6 +1294,19 @@ const STR = {
     check_update_title:'التحقق من تحديث للتطبيق', check_update_desc:'يتحقق هل في نسخة أحدث منشورة ويفتحها للتحميل',
     dbg_log_title:'سجلّ تشخيص التشغيل', dbg_log_desc:'يعرض آخر خطوات محاولة تشغيل الفيديو (لمعرفة سبب أي كراش)',
     dbg_title:'سجلّ تشخيص التشغيل', dbg_close:'إغلاق',
+    sec_remote:'التحكّم بالريموت',
+    remote_series_title:'Series', remote_series_desc:'اختصارات التشغيل لما تكون عناصر التحكم مخفية',
+    remote_series_val:'يمين/يسار: القناة السابقة/التالية',
+    remote_replay_title:'Replay', remote_replay_desc:'اختصارات التشغيل لما تكون عناصر التحكم مخفية',
+    remote_replay_val:'يمين/يسار: ترجيع/تقديم',
+    remote_chlist_title:'قائمة تبديل القنوات', remote_chlist_desc:'أزرار قائمة القنوات جنب المشغّل أو فوق الفيديو',
+    remote_chlist_val:'فوق/تحت/يمين/يسار: فتح قائمة تبديل القنوات',
+    remote_fixed_note:'التطبيق هلأ عنده ربط أزرار ثابت واحد — ما في شاشة لإعادة تخصيص أي زر لوظيفة مختلفة لسه (معروضة هون للمرجعية بس، بنفس ترتيب الفيديو الأصلي).',
+    rtest_title:'اختبار الريموت', rtest_hint:'دوس أي زر بالريموت',
+    rtest_desc:'يوريك بالضبط أي زر بالريموت فعليًا بيوصل للتطبيق',
+    rtest_restore_title:'استرجاع إعدادات الريموت الافتراضية', rtest_restore_desc:'يرجّع مدة التقديم/الترجيع (بالأزرار) لقيمتها الافتراضية',
+    rtest_restore_done:'تم استرجاع إعدادات الريموت الافتراضية',
+    key_up:'فوق', key_down:'تحت', key_left:'يسار', key_right:'يمين', key_ok:'OK', key_back:'رجوع', key_menu:'Menu', key_unknown:'زر غير معروف',
     checking_update:'جاري التحقق من وجود تحديث…', update_available_toast:'في نسخة جديدة — جاري فتح التحميل…',
     up_to_date_toast:'عندك آخر نسخة أصلًا', update_check_failed:'ما قدرت أتحقق من التحديث هلأ',
     refreshing_all:'جاري تحديث كل المحتوى...',
@@ -1605,6 +1655,12 @@ document.addEventListener('keydown', function(e){
   // سجلّ تشخيص التشغيل أعلى طبقة بالتطبيق (z-index 250) — نتحقق منه أولًا
   if(!$('dbglog').classList.contains('off')){
     if(isBackKey(e)||K_OK){ closeDbgLog(); e.preventDefault(); }
+    return;
+  }
+  // اختبار الريموت نفس الطبقة أيضًا — ما منسكّر غير بالرجوع (مش OK، لأنه OK
+  // نفسه واحد من الأزرار يلي بدنا نوريها بالشاشة هاي وقت الاختبار)
+  if(!$('remotetest').classList.contains('off')){
+    if(isBackKey(e)){ closeRemoteTest(); e.preventDefault(); }
     return;
   }
   // شاشة "إضافة اشتراك" هي ثاني أعلى طبقة (z-index 200)
@@ -2814,6 +2870,7 @@ const SETTINGS_SECTIONS = [
   {id:'cloud', labelKey:'sec_cloud', icon:'cloud'},
   {id:'content', labelKey:'sec_content', icon:'guide'},
   {id:'player', labelKey:'sec_player', icon:'player'},
+  {id:'remote', labelKey:'sec_remote', icon:'remote'},
   {id:'subtitles', labelKey:'sec_subtitles', icon:'subs'},
   {id:'general', labelKey:'sec_general', icon:'general'},
   {id:'appearance', labelKey:'sec_appearance', icon:'appearance'},
@@ -2827,6 +2884,7 @@ const SET_ICON = {
   cloud:'<path d="M7 18a4 4 0 010-8 5 5 0 019.6-1.5A4.5 4.5 0 0118 18H7z"/>',
   guide:'<path d="M21 12a9 9 0 11-3-6.7"/><path d="M21 4v6h-6"/>',
   player:'<path d="M8 5v14l11-7z"/>',
+  remote:'<rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><path d="M9.5 12h5M9.5 15h5M9.5 18h5"/>',
   subs:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M13 15h4M7 11h10"/>',
   general:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-5M12 8h.01"/>',
   appearance:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18 2 2 0 002-2 2 2 0 012-2h1a3 3 0 003-3c0-5-4-11-8-11z"/>',
@@ -2923,6 +2981,7 @@ function renderSetContent(sectionId){
   if(sectionId==='cloud') return renderSetCloud(wrap);
   if(sectionId==='content') return renderSetContentGuide(wrap);
   if(sectionId==='player') return renderSetPlayer(wrap);
+  if(sectionId==='remote') return renderSetRemote(wrap);
   if(sectionId==='subtitles') return renderSetUnavailable(wrap, t('subtitles_unavailable_note'));
   if(sectionId==='general') return renderSetGeneral(wrap);
   if(sectionId==='appearance') return renderSetAppearance(wrap);
@@ -3021,6 +3080,7 @@ function closeDbgLog(){
   $('dbglog').classList.add('off');
 }
 $('dbglog_close').addEventListener('click', closeDbgLog);
+$('remotetest_close').addEventListener('click', closeRemoteTest);
 
 const UPDATE_CHECK_URL = 'https://api.github.com/repos/husamkhaled775-hue/ALARRAB_TV2/releases/latest';
 async function checkForAppUpdate(){
@@ -3105,6 +3165,61 @@ function renderSetPlayer(wrap){
     toggleRow('player', t('player_timeline_title'), t('player_timeline_desc'), false, ()=>toast(t('player_timeline_desc')))
   ]);
 }
+
+function renderSetRemote(wrap){
+  // "Series"/"Replay"/"Player channel list" بالتطبيق المرجعي كل وحدة فيهن شاشة
+  // إعادة-تخصيص أزرار كاملة (أي زر لأي وظيفة) — ميزة كبيرة لسه ما انبنت (محتاجة
+  // فيديو مرجعي يوري شكلها فعليًا). عرضناهن هون بنفس الترتيب والعناوين، بس
+  // كقيم للمرجعية فقط (الربط الحالي الثابت)، موضّح بملاحظة صريحة تحتهن.
+  renderSetItems([
+    itemRow('remote', t('remote_series_title'), t('remote_series_desc'), t('remote_series_val'), ()=>toast(t('remote_fixed_note'))),
+    itemRow('remote', t('remote_replay_title'), t('remote_replay_desc'), t('remote_replay_val'), ()=>toast(t('remote_fixed_note'))),
+    itemRow('remote', t('remote_chlist_title'), t('remote_chlist_desc'), t('remote_chlist_val'), ()=>toast(t('remote_fixed_note'))),
+    {kind:'note', text:t('remote_fixed_note')},
+    itemRow('remote', t('rtest_title'), t('rtest_desc'), '', openRemoteTest),
+    itemRow('refresh', t('rtest_restore_title'), t('rtest_restore_desc'), '', ()=>{
+      SettingsStore.set('skip_buttons_seconds', 60); toast(t('rtest_restore_done'));
+    })
+  ]);
+}
+
+/* ---------------- اختبار الريموت (Settings > Remote control > Test your remote) ----------------
+   window.onNativeKeyProbe(keyCode, action) تُستدعى من الكود الأصلي (MainActivity.
+   dispatchKeyEvent) لكل ضغطة فعليًا توصل التطبيق — حتى اللي مش بالمجموعة
+   المُمرَّرة أصلًا لصفحة الويب — فهاي الشاشة بالذات بتوريك أي زر وصل بالضبط،
+   بعكس باقي شاشات التطبيق يلي بتتعامل بس مع الأزرار المعروفة سلفًا. */
+let RTEST = { open:false, hist:[] };
+function rtestKeyName(keyCode){
+  switch(keyCode){
+    case 19: return t('key_up'); case 20: return t('key_down');
+    case 21: return t('key_left'); case 22: return t('key_right');
+    case 23: case 66: return t('key_ok');
+    case 4: case 8: return t('key_back');
+    case 82: return t('key_menu');
+    default: return t('key_unknown');
+  }
+}
+function openRemoteTest(){
+  RTEST.open=true; RTEST.hist=[];
+  $('remotetest_last').textContent='—'; $('remotetest_code').textContent='';
+  $('remotetest_hist').innerHTML='';
+  $('remotetest').classList.remove('off');
+  $('remotetest_close').focus();
+}
+function closeRemoteTest(){
+  RTEST.open=false;
+  $('remotetest').classList.add('off');
+  setFocusContent();
+}
+window.onNativeKeyProbe = function(keyCode, action){
+  if(!RTEST.open || action!==0) return; // action 0 = ACTION_DOWN فقط، تفاديًا للتكرار
+  const name = rtestKeyName(keyCode);
+  $('remotetest_last').textContent = name;
+  $('remotetest_code').textContent = 'keyCode = '+keyCode;
+  RTEST.hist.unshift(name+' ('+keyCode+')');
+  RTEST.hist = RTEST.hist.slice(0,8);
+  $('remotetest_hist').innerHTML = RTEST.hist.map(h=>`<span>${esc(h)}</span>`).join('');
+};
 
 function renderSetCatalog(wrap){
   renderSetItems([

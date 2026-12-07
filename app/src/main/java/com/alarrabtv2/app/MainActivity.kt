@@ -313,21 +313,17 @@ class MainActivity : Activity() {
     // هذا هو السبب الشائع لمشكلة "الريموت ما يستجيب وبس الماوس يشتغل" بأجهزة Android TV.
     // زر "رجوع" ما ضمّيناه هون عمدًا، لأنه إله مسار خاص بأندرويد (onBackPressed) تركناه كما هو.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        // تشخيص مؤقت (مرحلة ثانية): الإصلاح السابق ما حلّ المشكلة، والمستخدم أكّد
-        // إنه الريموت نفسه شغّال تمام بتطبيقات ثانية — يعني المشكلة أكيد بكودنا
-        // نحن، مش بجهاز الريموت. حتى ما نستمر نخمّن، نعرض الآن مباشرة على الشاشة
-        // (توست فوري، بدون أي تنقّل بالإعدادات) أي ضغطة توصل فعليًا لهاد الكود —
-        // إذا ما طلع أي توست لما يُضغط "فوق"، معناته الضغطة أصلًا ما وصلت هالدالة
-        // (المشكلة أبكر من هون)؛ إذا طلع برقم غريب، معناته الريموت بيرسل كود
-        // مختلف عن DPAD_UP المتوقّع لهالزر تحديدًا على هاد الجهاز.
-        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-            try {
-                web.evaluateJavascript(
-                    "(function(){ if(typeof toast==='function') toast('KEY code=" + event.keyCode + "'); })();",
-                    null
-                )
-            } catch (ignored: Throwable) { }
-        }
+        // بالإضافة لتوجيه المفاتيح تحت، نبلّغ صفحة الويب بأي ضغطة فعلية توصل هالدالة
+        // (بغض النظر هل هي بالمجموعة المُمرَّرة أصلًا أو لأ) — هاد يغذّي شاشة
+        // "Settings -> Remote control -> Test your remote" (ميزة حقيقية من الفيديو
+        // المرجعي)، وبنفس الوقت ظلّ أداة التشخيص يلي استخدمناها قبل لحل مشكلة
+        // "فوق" (JS تتجاهل الاستدعاء إذا الشاشة هاي مش مفتوحة، فلا تأثير عادي).
+        try {
+            web.evaluateJavascript(
+                "(function(){ if(window.onNativeKeyProbe) window.onNativeKeyProbe(" + event.keyCode + "," + event.action + "); })();",
+                null
+            )
+        } catch (ignored: Throwable) { }
         diagLog("dispatchKeyEvent: keyCode=${event.keyCode} action=${event.action} repeat=${event.repeatCount} playerVisible=$playerVisible webHasFocus=${web.hasFocus()}")
         // تصحيح جوهري: الافتراض القديم هون كان غلط — "نسيب أندرويد يوجّه المفتاح
         // بشكل طبيعي... أزرار تحكم المشغّل القياسية play/pause/rewind/forward"
