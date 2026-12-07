@@ -1069,7 +1069,12 @@ async function openDetail(item, isMovie, returnTo){
   renderDetActions();
 
   // أول عرض فوري من بيانات المزوّد (سريع)، ثم تحسين بصور/مقطع TMDB الحقيقي بمجرد ما يوصل (قد يأخذ لحظة)
-  const castNames = (info.cast||'').split(',').map(s=>s.trim()).filter(Boolean);
+  // حقل الممثلين (cast) يرجع من سيرفرات Xtream المختلفة بصيغ فاصل متنوعة —
+  // بعضها فاصلة عادية "," وبعضها فاصلة عربية "،" وبعضها سطر جديد لكل ممثل.
+  // قبل هذا الإصلاح كنا نقسّم على الفاصلة العادية فقط، فإذا جا النص مفصول
+  // بسطر جديد كان يترجم لعنصر واحد بس يحتوي كل الأسماء مع بعض (بطاقة ممثل
+  // وحيدة فيها كل الأسطر ملزّقة ببعضها) بدل بطاقة منفصلة لكل ممثل
+  const castNames = (info.cast||'').split(/[,،\n|]+/).map(s=>s.trim()).filter(Boolean);
   renderTrailerRow(info.youtubeTrailer||'');
   renderCastRow(castNames.map(n=>({name:n, role:'', photo:''})));
 
