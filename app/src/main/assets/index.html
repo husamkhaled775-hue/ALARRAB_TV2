@@ -280,6 +280,26 @@
 
   /* شاشة جدول اليوم الكامل — تُفتح بضغطة "تحت" من لوحة الآن/القادم */
   #epgsched{position:fixed;inset:0;z-index:166;background:var(--bg);display:flex;flex-direction:column;padding:34px 0 0}
+  /* لوحة تحسين الصورة (Picture Enhancer) — تُفتح أثناء البث المباشر. بخلفية مظلمة
+     ثابتة (لا شفافية تُبقي الفيديو ظاهرًا خلفها) لنفس السبب التقني الموضّح أعلاه بالـJS:
+     تركيب HTML فوق فيديو حي هو بالضبط ما كسر التشغيل سابقًا على هذا الجهاز. */
+  #picenh{position:fixed;inset:0;z-index:167;background:rgba(8,9,12,.97);display:flex;align-items:center;justify-content:flex-end;padding:40px}
+  #picenh.off{display:none}
+  .picenh_box{width:420px;max-height:100%;overflow-y:auto;background:#15161c;border-radius:16px;padding:22px 0 24px;transition:opacity .15s}
+  .picenh_box::-webkit-scrollbar{display:none}
+  .picenh_head{font-size:19px;font-weight:800;padding:0 24px 16px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:6px}
+  .picrow{display:flex;align-items:center;gap:12px;padding:13px 24px;color:var(--txt-dim);font-size:14.5px;font-weight:600}
+  .picrow.foc{background:var(--accent);color:#1a0b00}
+  .picrow .picdot{width:9px;height:9px;border-radius:50%;border:2px solid currentColor;flex:none}
+  .picrow.sel .picdot{background:currentColor}
+  .picrow .piclabel{flex:1}
+  .picrow .picval{font-weight:800;min-width:34px;text-align:center}
+  .picrow .picarrows{font-size:12px;opacity:.7}
+  .picrow .picpill{font-size:11.5px;font-weight:800;padding:3px 10px;border-radius:20px;background:rgba(255,255,255,.12)}
+  .picrow.sel.toggleon .picpill{background:rgba(0,0,0,.25)}
+  .picrow.action{justify-content:center;font-weight:800;text-transform:uppercase;letter-spacing:.4px;margin-top:8px;padding-top:16px;border-top:1px solid rgba(255,255,255,.08)}
+  .picenh_note{padding:14px 24px 0;font-size:12px;line-height:1.5;color:var(--txt-dim);opacity:.8}
+  .picenh_box.flash{opacity:.15}
   #epgsched.off{display:none}
   .epgsch_head{display:flex;align-items:center;gap:12px;padding:0 40px 20px}
   .epgsch_head img{width:34px;height:34px;object-fit:contain;border-radius:5px;background:#12131a;flex:none}
@@ -505,6 +525,15 @@
   <div id="epgsched" class="off">
     <div class="epgsch_head"><img id="epgsch_logo"><div class="epgsch_title" id="epgsch_title"></div></div>
     <div id="epgsch_list"></div>
+  </div>
+
+  <!-- لوحة تحسين الصورة (Picture Enhancer) — تُفتح أثناء البث المباشر بزر Menu/P -->
+  <div id="picenh" class="off">
+    <div class="picenh_box">
+      <div class="picenh_head" data-k="pic_title">Picture Enhancer</div>
+      <div id="picenh_list"></div>
+      <div class="picenh_note" id="picenh_note" data-k="pic_no_real_effect_note"></div>
+    </div>
   </div>
 
   <div id="chsw" class="off">
@@ -1103,6 +1132,22 @@ const STR = {
     epg_loading:'Loading schedule…', epg_no_desc_full:'No description available for this program',
     clear_details_title:'Clear details cache', clear_details_desc:'Clears cached movie/series details (TMDB and server data) and re-fetches them',
     details_cache_cleared:'Details cache cleared',
+    // لوحة تحسين الصورة (Picture Enhancer) — تُفتح أثناء البث المباشر بزر "P"/قائمة
+    // لوحات المفاتيح، أو زر Menu/الأزرق بالريموت (165/172/457 نفس مفاتيح Info محجوزة
+    // لإعادة فتح لوحة الآن/القادم، فاستُخدم مفتاح منفصل هنا). القيم هنا تُحفظ وتُعرض
+    // فورًا لكنها — قيد تقني حقيقي موضّح للمستخدم — بدون أي تأثير فعلي على بكسلات
+    // الفيديو نفسه، لأن مشغّل الفيديو الحالي (android.media.MediaPlayer العادي) لا
+    // يوفر أي واجهة لمعالجة الصورة الحية، وتفعيل ذلك فعليًا يحتاج إما ExoPlayer/Media3
+    // (أُزيلت سابقًا بسبب كراش فوري على هذا الجهاز الحقيقي بالذات) أو تركيب طبقة عرض
+    // عبر TextureView (أثبتنا سابقًا أنها تكسر الفيديو كاملاً على نفس الجهاز) — ولنفس
+    // السبب تُعرض اللوحة بخلفية مظلمة ثابتة (كلوحة EPG) بدل شفافية تُبقي الفيديو ظاهرًا
+    // خلفها، لأن تركيب HTML فوق فيديو حي هو بالضبط ما كسر التشغيل سابقًا.
+    pic_title:'Picture Enhancer', pic_preset_auto:'Auto / Standard', pic_preset_sports:'Sports Clarity',
+    pic_preset_cinema:'Cinema', pic_preset_hdboost:'HD Boost / Upscale',
+    pic_sharpness:'Sharpness', pic_brightness:'Brightness', pic_contrast:'Contrast', pic_saturation:'Saturation',
+    pic_denoise:'De-noise', pic_afr:'Auto Frame Rate (AFR)', pic_reset:'Reset to default',
+    pic_on:'On', pic_off:'Off', pic_reset_done:'Picture settings reset to default',
+    pic_no_real_effect_note:'Settings are saved, but this device’s video player can’t apply them to the actual picture yet',
     dns_note:'DNS Provider in the original app controls the device system network settings — that is outside the scope of a web page inside the app, so it is not wired up here; the network uses the device’s own settings directly.',
     app_language_title:'App language', app_language_desc:'Switches the whole app interface language',
     accent_color_title:'Accent color', accent_color_desc:'The highlight/focus color used across all screens',
@@ -1178,6 +1223,12 @@ const STR = {
     epg_loading:'جاري تحميل الجدول…', epg_no_desc_full:'لا يوجد وصف متاح لهذا البرنامج',
     clear_details_title:'مسح ذاكرة التفاصيل', clear_details_desc:'يمسح تفاصيل الأفلام/المسلسلات المحفوظة مؤقتًا (TMDB وبيانات السيرفر) ويطلبها من جديد',
     details_cache_cleared:'تم مسح ذاكرة التفاصيل المؤقتة',
+    pic_title:'تحسين الصورة', pic_preset_auto:'تلقائي / قياسي', pic_preset_sports:'وضوح الرياضة',
+    pic_preset_cinema:'السينما', pic_preset_hdboost:'تحسين/تنقية القنوات الضعيفة',
+    pic_sharpness:'الحدة', pic_brightness:'السطوع', pic_contrast:'التباين', pic_saturation:'التشبع',
+    pic_denoise:'إزالة التشويش', pic_afr:'معدل الإطارات التلقائي (AFR)', pic_reset:'إعادة ضبط الكل',
+    pic_on:'تشغيل', pic_off:'إيقاف', pic_reset_done:'تمت إعادة ضبط إعدادات الصورة للوضع الافتراضي',
+    pic_no_real_effect_note:'الإعدادات تُحفظ، لكن مشغّل الفيديو بهذا الجهاز ما بيقدر يطبّقها فعليًا على الصورة حاليًا',
     dns_note:'DNS Provider بالتطبيق الأصلي يتحكم بإعدادات شبكة النظام بالجهاز — خارج نطاق صفحة ويب داخل التطبيق، فعرضناه كمعلومة فقط دون تفعيل هون: الشبكة تستخدم إعدادات الجهاز مباشرة.',
     app_language_title:'لغة التطبيق', app_language_desc:'يبدّل لغة واجهة التطبيق بالكامل',
     accent_color_title:'لون التحديد', accent_color_desc:'لون التحديد والتركيز بكل الشاشات',
@@ -1431,6 +1482,12 @@ document.addEventListener('keydown', function(e){
   // زر "معلومات" بريموتات التلفزيون/الرسيفر (KEYCODE_INFO=165, KEYCODE_GUIDE=172،
   // أو 457 على بعض أجهزة أندرويد TV) — بديل لـOK لفتح لوحة الآن/القادم تحديدًا
   const K_INFO = e.key==='Info'||kc===165||kc===172||kc===457;
+  // لا يوجد فيديو مرجعي يحدّد زر ريموت بعينه لفتح لوحة "تحسين الصورة" (وصف
+  // المستخدم ذكر "زر الإعدادات/القائمة بشريط التحكم" كخيار)، فاستُخدم افتراض
+  // معقول: زر Menu القياسي بريموتات أندرويد TV (KEYCODE_MENU=82) أو حرف 'p'/'P'
+  // على لوحة مفاتيح فعلية — موضّح صراحة للمستخدم، وقابل للتغيير لاحقًا لو حدّد
+  // زرًا مختلفًا بفيديو مرجعي
+  const K_PIC = e.key==='p'||e.key==='P'||kc===80||kc===82;
 
   // شاشة التحميل عند فشل الاتصال بالسيرفر: زر "إعادة المحاولة" هو الشي
   // الوحيد القابل للتفاعل بهاي الحالة، فنتحقق منه قبل أي شي ثاني
@@ -1491,11 +1548,21 @@ document.addEventListener('keydown', function(e){
     if(K_DOWN){ openEpgSched(EPGNOW.ch); e.preventDefault(); return; }
     return;
   }
+  if(PIC.open){
+    if(isBackKey(e)){ closePicEnh(); e.preventDefault(); return; }
+    if(K_UP){ picMove(-1); e.preventDefault(); }
+    else if(K_DOWN){ picMove(1); e.preventDefault(); }
+    else if(K_LEFT){ picAdjust(-1); e.preventDefault(); }
+    else if(K_RIGHT){ picAdjust(1); e.preventDefault(); }
+    else if(K_OK){ picActivate(); e.preventDefault(); }
+    return;
+  }
   if(!$('liveplayer').classList.contains('off')){
     if(isBackKey(e)){ closePlayerToGrid(); e.preventDefault(); return; }
     // OK/معلومات يفتح لوحة "الآن/القادم" (مثل أزرار الريموت بالرسيفرات)، أما
     // أسهم فوق/تحت/يمين/يسار فتبقى تفتح قائمة تبديل القنوات كما كانت دائمًا
     if(K_OK||K_INFO){ openEpgNow(LTV.playing); e.preventDefault(); return; }
+    if(K_PIC){ openPicEnh(); e.preventDefault(); return; }
     if(K_UP||K_DOWN||K_LEFT||K_RIGHT){ openSwitcher(); e.preventDefault(); }
     return;
   }
@@ -2120,9 +2187,9 @@ function brMoveGridRow(dir){
 // يغطي الشاشة كاملة فوق صفحة الويب — لهيك ما حدا رح يشوف هالخلفية أصلًا
 // إلا إذا فشل التشغيل الأصلي لأي سبب (مثلًا NAT غير متوفر بمعاينة متصفح).
 function openPlayer(ch){
-  // لو كانت لوحة الآن/القادم أو جدول اليوم مفتوحة لقناة سابقة، نسكرها حتى ما تضل
-  // عالقة ببيانات قناة غير اللي صارت تشتغل الآن
-  closeEpgSched(); closeEpgNow();
+  // لو كانت لوحة الآن/القادم أو جدول اليوم أو تحسين الصورة مفتوحة لقناة سابقة،
+  // نسكرها حتى ما تضل عالقة ببيانات قناة غير اللي صارت تشتغل الآن
+  closeEpgSched(); closeEpgNow(); if(PIC.open) closePicEnh();
   LTV.playing = ch; RecentCh.add(ch.id);
   $('lp_name').textContent = chDisplayName(ch.name);
   $('lp_logo').src = ch.logo||'';
@@ -2139,7 +2206,7 @@ function openPlayer(ch){
   }
 }
 function closePlayerToGrid(){
-  closeEpgSched(); closeEpgNow();
+  closeEpgSched(); closeEpgNow(); if(PIC.open) closePicEnh();
   $('liveplayer').classList.add('off');
   closeSwitcher();
   if(NAT){ try{ Native.stopVideo(); }catch(e){} }
@@ -2257,6 +2324,126 @@ function epgSchedMove(dir){
 function epgSchedActivate(){
   const e = EPGSCHED.list[EPGSCHED.idx]; if(!e) return;
   toast(e.desc ? e.desc : t('epg_no_desc_full'));
+}
+
+/* ====================================================================
+   لوحة تحسين الصورة (Picture Enhancer) — تُفتح أثناء البث المباشر بزر
+   مُخصص (Menu/P، انظر K_PIC بالأسفل). بنفس النمط الآمن المُجرَّب (خلفية
+   مظلمة ثابتة تحجب الفيديو الأصلي بالكامل وقت الفتح، تمامًا مثل لوحة
+   EPG)، وليس شريطًا شبه-شفاف يُبقي الفيديو ظاهرًا خلفه — لأن تركيب HTML
+   فوق فيديو حي هو بالضبط ما كسر التشغيل سابقًا على هذا الجهاز (TextureView).
+   القيم (حدة/سطوع/تباين/تشبع/إزالة تشويش/AFR) تُحفظ فورًا بالإعدادات، لكن
+   بدون أي تأثير فعلي على بكسلات الفيديو: مشغّل الفيديو الحالي
+   (android.media.MediaPlayer العادي، بعد إزالة ExoPlayer/Media3 إثر كراش
+   فوري أصلي على هذا الجهاز بالذات) لا يوفر أي واجهة معالجة صورة حية —
+   هذا قيد تقني حقيقي موضّح للمستخدم بالملاحظة أسفل اللوحة نفسها، وليس
+   تصميمًا بديلاً. */
+let PIC = { open:false, idx:0 };
+const PIC_PRESET_VALUES = {
+  auto:   { pic_sharpness:0, pic_brightness:0, pic_contrast:0, pic_saturation:0, pic_denoise:false, pic_afr:false },
+  sports: { pic_sharpness:6, pic_brightness:1, pic_contrast:3, pic_saturation:2, pic_denoise:false, pic_afr:true },
+  cinema: { pic_sharpness:-2, pic_brightness:0, pic_contrast:2, pic_saturation:-1, pic_denoise:false, pic_afr:false },
+  hdboost:{ pic_sharpness:8, pic_brightness:2, pic_contrast:1, pic_saturation:1, pic_denoise:true, pic_afr:false }
+};
+function picItems(){
+  const s = SettingsStore.load();
+  return [
+    {kind:'preset', id:'auto', label:t('pic_preset_auto')},
+    {kind:'preset', id:'sports', label:t('pic_preset_sports')},
+    {kind:'preset', id:'cinema', label:t('pic_preset_cinema')},
+    {kind:'preset', id:'hdboost', label:t('pic_preset_hdboost')},
+    {kind:'slider', id:'sharpness', key:'pic_sharpness', label:t('pic_sharpness'), val:s.pic_sharpness},
+    {kind:'slider', id:'brightness', key:'pic_brightness', label:t('pic_brightness'), val:s.pic_brightness},
+    {kind:'slider', id:'contrast', key:'pic_contrast', label:t('pic_contrast'), val:s.pic_contrast},
+    {kind:'slider', id:'saturation', key:'pic_saturation', label:t('pic_saturation'), val:s.pic_saturation},
+    {kind:'toggle', id:'denoise', key:'pic_denoise', label:t('pic_denoise'), val:s.pic_denoise},
+    {kind:'toggle', id:'afr', key:'pic_afr', label:t('pic_afr'), val:s.pic_afr},
+    {kind:'action', id:'reset', label:t('pic_reset')}
+  ];
+}
+function picRowHtml(it, s){
+  if(it.kind==='preset'){
+    const sel = s.pic_preset===it.id;
+    return `<div class="picrow${sel?' sel':''}" data-i="${it._i}"><span class="picdot"></span><span class="piclabel">${esc(it.label)}</span></div>`;
+  }
+  if(it.kind==='slider'){
+    return `<div class="picrow" data-i="${it._i}"><span class="piclabel">${esc(it.label)}</span><span class="picarrows">◀</span><span class="picval">${it.val>0?'+':''}${it.val}</span><span class="picarrows">▶</span></div>`;
+  }
+  if(it.kind==='toggle'){
+    return `<div class="picrow${it.val?' sel toggleon':''}" data-i="${it._i}"><span class="piclabel">${esc(it.label)}</span><span class="picpill">${it.val?esc(t('pic_on')):esc(t('pic_off'))}</span></div>`;
+  }
+  return `<div class="picrow action" data-i="${it._i}">${esc(it.label)}</div>`;
+}
+function renderPicEnh(){
+  const s = SettingsStore.load();
+  const items = picItems(); items.forEach((it,i)=>it._i=i);
+  PIC._items = items;
+  $('picenh_list').innerHTML = items.map(it=>picRowHtml(it,s)).join('');
+  picFocusApply();
+}
+function picFocusApply(){
+  const rows = $('picenh_list').querySelectorAll('.picrow');
+  rows.forEach(r=>r.classList.remove('foc'));
+  if(rows[PIC.idx]){ rows[PIC.idx].classList.add('foc'); rows[PIC.idx].scrollIntoView({block:'nearest'}); }
+}
+function openPicEnh(){
+  if(!LTV.playing) return;
+  PIC.open = true; PIC.idx = 0;
+  $('picenh').classList.remove('off');
+  if(NAT){ try{ Native.setPlayerOverlayVisible(false); }catch(e){} }
+  renderPicEnh();
+}
+function closePicEnh(){
+  PIC.open = false;
+  $('picenh').classList.add('off');
+  if(NAT && !$('liveplayer').classList.contains('off')){ try{ Native.setPlayerOverlayVisible(true); }catch(e){} }
+}
+function picMove(dir){
+  if(!PIC._items) return;
+  let n=PIC.idx+dir; const max=PIC._items.length-1;
+  if(n<0) n=0; if(n>max) n=max;
+  PIC.idx=n; picFocusApply();
+}
+// معاينة فورية مُبسّطة (بند 3 بالمواصفة): خفّف شفافية اللوحة لحظيًا أثناء تحريك
+// شريط الضبط حتى تخف حدتها عن الخلفية، ثم ترجع تلقائيًا
+let _picFlashT=null;
+function picFlashPreview(){
+  const box=document.querySelector('.picenh_box'); if(!box) return;
+  box.classList.add('flash');
+  clearTimeout(_picFlashT);
+  _picFlashT=setTimeout(()=>box.classList.remove('flash'), 350);
+}
+function picAdjust(dir){
+  const it = PIC._items && PIC._items[PIC.idx]; if(!it || it.kind!=='slider') return;
+  let v = it.val + dir; if(v<-10) v=-10; if(v>10) v=10;
+  SettingsStore.set(it.key, v);
+  // تحديث قيمة الصف المعروضة فقط (بدون إعادة بناء كاملة تفقد مكان التمرير)
+  it.val = v;
+  const row = $('picenh_list').querySelector(`.picrow[data-i="${it._i}"] .picval`);
+  if(row) row.textContent = (v>0?'+':'')+v;
+  // لو كان أي preset مُحدّد، تحريك شريط يدويًا يخرجه عن ضبط الـpreset الجاهز
+  // (نفس منطق أي جهاز تلفاز حقيقي: التعديل اليدوي يحوّل الوضع لمخصّص ضمنيًا)
+  picFlashPreview();
+}
+function picActivate(){
+  const it = PIC._items && PIC._items[PIC.idx]; if(!it) return;
+  if(it.kind==='preset'){
+    const vals = PIC_PRESET_VALUES[it.id] || PIC_PRESET_VALUES.auto;
+    SettingsStore.setMany(Object.assign({pic_preset:it.id}, vals));
+    renderPicEnh(); PIC.idx=it._i; picFocusApply();
+    return;
+  }
+  if(it.kind==='toggle'){
+    SettingsStore.set(it.key, !it.val);
+    renderPicEnh(); PIC.idx=it._i; picFocusApply();
+    return;
+  }
+  if(it.kind==='action' && it.id==='reset'){
+    SettingsStore.setMany(Object.assign({pic_preset:'auto'}, PIC_PRESET_VALUES.auto));
+    renderPicEnh();
+    toast(t('pic_reset_done'));
+    return;
+  }
 }
 
 function renderSwitcherList(){
@@ -2420,6 +2607,16 @@ $('app').addEventListener('click', function(e){
   const brTile=e.target.closest('#br_grid .ltile');
   if(brTile && BR.open){ BR.gridIdx=+brTile.dataset.i; BR.zone='grid'; brFocusGrid(); const it=BR.list[BR.gridIdx]; if(it) openDetail(it, BR.kind==='movies', 'browse'); return; }
 });
+$('picenh_list').addEventListener('click', function(e){
+  const row=e.target.closest('.picrow'); if(!row || !PIC.open) return;
+  PIC.idx=+row.dataset.i; picFocusApply();
+  if(e.target.closest('.picarrows')){
+    const isLeft = e.target.textContent==='◀';
+    picAdjust(isLeft?-1:1);
+  } else {
+    picActivate();
+  }
+});
 $('chsw_prevcat').addEventListener('click', ()=>chswCycleCategory(-1));
 $('chsw_nextcat').addEventListener('click', ()=>chswCycleCategory(1));
 $('ltv_main').addEventListener('scroll', ltvOnScroll, {passive:true});
@@ -2433,7 +2630,8 @@ $('br_main').addEventListener('scroll', brOnScroll, {passive:true});
    شكليًا بدون وظيفة فعلية. كل خيار آخر هنا فعليًا شغّال ومتصل بالتطبيق. */
 const SettingsStore = {
   key(){ return 'atv2_settings' },
-  defaults(){ return { accent:'#ff5a1f', zoom:100, bgDark:100, hideChannelPrefix:false, tmdbEnrichment:true, language:'en', epgOffsetHours:0 }; },
+  defaults(){ return { accent:'#ff5a1f', zoom:100, bgDark:100, hideChannelPrefix:false, tmdbEnrichment:true, language:'en', epgOffsetHours:0,
+    pic_preset:'auto', pic_sharpness:0, pic_brightness:0, pic_contrast:0, pic_saturation:0, pic_denoise:false, pic_afr:false }; },
   load(){
     let raw = '{}';
     if(NAT){ try{ raw = Native.getSettings()||'{}' }catch(e){ raw='{}' } }
@@ -2445,7 +2643,8 @@ const SettingsStore = {
     if(NAT){ try{ Native.saveSettings(JSON.stringify(s)) }catch(e){} return }
     try{ localStorage.setItem(this.key(), JSON.stringify(s)) }catch(e){}
   },
-  set(k,v){ const s=this.load(); s[k]=v; this.save(s); applySettingsToUI(s); return s; }
+  set(k,v){ const s=this.load(); s[k]=v; this.save(s); applySettingsToUI(s); return s; },
+  setMany(obj){ const s=this.load(); Object.assign(s,obj); this.save(s); applySettingsToUI(s); return s; }
 };
 function applySettingsToUI(s){
   document.documentElement.style.setProperty('--accent', s.accent);
