@@ -819,6 +819,12 @@ function epgTodayOnly(list){
 const TMDB_KEY = '63a0f3bddfd4ec2e10fe73d4c5d87e68';
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/w185';
+// أبعاد صور TMDB المستخدمة لبوسترات القوائم/البانر العريض: TMDB نفسها تقدّم
+// الصورة جاهزة مُعاد ترميزها ومضغوطة بهاي الأبعاد الثابتة (مش الحجم الأصلي
+// الضخم) — أسرع تحميلًا وأوضح من الأيقونة الصغيرة اللي يرجّعها بعض مزوّدي
+// IPTV (وهي سبب التشويش/البكسلة لما تتمدّد لحجم بوستر/بانر أكبر منها).
+const TMDB_IMG_POSTER = 'https://image.tmdb.org/t/p/w342';
+const TMDB_IMG_BACKDROP = 'https://image.tmdb.org/t/p/w780';
 // TMDB تدعم CORS مباشرة، فلا حاجة لتمريرها عبر proxy.local مثل Xtream
 async function tmdbFetch(path){
   try{
@@ -828,6 +834,10 @@ async function tmdbFetch(path){
     return await r.json();
   }catch(e){ return null }
 }
+// بحث TMDB خفيف (استدعاء /search وحيد) لجلب بوستر/بانر حقيقيين عاليي الوضوح
+// ومضغوطين مسبقًا من TMDB، يُستخدم لبطاقات القوائم/الشبكة/البانر الرئيسي —
+// بدون تحميل الممثلين/المقطع الدعائي (fetchTmdbDetails تحتها) تفاديًا لاستهلاك
+// حصة TMDB API بثلاثة أضعاف على كل بطاقة ظاهرة بالشاشة الرئيسية
 async function fetchTmdbExtras(item, isMovie){
   if(item.tmdb !== undefined) return item.tmdb; // null = بحثنا قبل وما لقينا شي، نتجنب تكرار الطلب
   const year = (item.info && item.info.releasedate) ? item.info.releasedate.slice(0,4) : '';
@@ -837,17 +847,34 @@ async function fetchTmdbExtras(item, isMovie){
     const s = await tmdbFetch(`/search/${kind}?query=${encodeURIComponent(item.name)}${yParam}`);
     const hit = s && s.results && s.results[0];
     if(!hit){ item.tmdb=null; return null }
+    item.tmdb = {
+      id:hit.id,
+      poster: hit.poster_path ? (TMDB_IMG_POSTER+hit.poster_path) : '',
+      backdrop: hit.backdrop_path ? (TMDB_IMG_BACKDROP+hit.backdrop_path) : '',
+      cast:null, trailerKey:'', _detailsLoaded:false
+    };
+  }catch(e){ item.tmdb=null }
+  return item.tmdb;
+}
+// يُستكمل فقط عند فتح شاشة التفاصيل فعليًا: ممثلين + مقطع دعائي حقيقي (يبني
+// على نفس نتيجة fetchTmdbExtras أعلاه، فلا يُعيد استدعاء /search من جديد)
+async function fetchTmdbDetails(item, isMovie){
+  const base = await fetchTmdbExtras(item, isMovie);
+  if(!base || base._detailsLoaded) return base;
+  const kind = isMovie ? 'movie' : 'tv';
+  try{
     const [credits, videos] = await Promise.all([
-      tmdbFetch(`/${kind}/${hit.id}/credits`),
-      tmdbFetch(`/${kind}/${hit.id}/videos`)
+      tmdbFetch(`/${kind}/${base.id}/credits`),
+      tmdbFetch(`/${kind}/${base.id}/videos`)
     ]);
-    const cast = ((credits&&credits.cast)||[]).slice(0,10).map(c=>({
+    base.cast = ((credits&&credits.cast)||[]).slice(0,10).map(c=>({
       name:c.name, role:c.character||'', photo:c.profile_path?(TMDB_IMG+c.profile_path):''
     }));
     const trailer = ((videos&&videos.results)||[]).find(v=>v.site==='YouTube' && /trailer/i.test(v.type));
-    item.tmdb = { id:hit.id, cast, trailerKey: trailer?trailer.key:'' };
-  }catch(e){ item.tmdb=null }
-  return item.tmdb;
+    base.trailerKey = trailer ? trailer.key : '';
+    base._detailsLoaded = true;
+  }catch(e){}
+  return base;
 }
 
 /* ---------------- شاشة تفاصيل الفيلم/المسلسل ---------------- */
@@ -977,11 +1004,14 @@ async function openDetail(item, isMovie, returnTo){
   renderCastRow(castNames.map(n=>({name:n, role:'', photo:''})));
 
   if(SettingsStore.load().tmdbEnrichment){
-    fetchTmdbExtras(item, isMovie).then(tmdb=>{
+    fetchTmdbDetails(item, isMovie).then(tmdb=>{
       if(!DET || DET.item!==item) return; // المستخدم غادر الشاشة قبل ما يوصل رد TMDB
       if(!tmdb) return;
       if(tmdb.trailerKey) renderTrailerRow(tmdb.trailerKey);
       if(tmdb.cast && tmdb.cast.length) renderCastRow(tmdb.cast);
+      // بوستر/بانر TMDB أوضح وأصغر حجم ملف من أيقونة بعض مزوّدي IPTV — يستبدل
+      // خلفية شاشة التفاصيل فقط لو كانت فعليًا موجودة (بدون أي تخمين)
+      if(tmdb.backdrop){ $('d_bg').style.backgroundImage = `url('${esc(tmdb.backdrop)}')`; }
     });
   }
 
@@ -1005,6 +1035,7 @@ async function openDetail(item, isMovie, returnTo){
       if(sInfo && sInfo.releasedate) extra += `<div class="syear">${esc(sInfo.releasedate.slice(0,4))}</div>`;
       if(sp!=null) extra += `<div class="sscore">${sp}%</div>`;
       card.insertAdjacentHTML('afterbegin', extra);
+      tmdbUpgradeCardImageInto(s, isMovie, card, '.simg');
     });
   } else { $('d_similar_wrap').style.display='none'; $('d_similar').innerHTML=''; }
 
@@ -1299,6 +1330,45 @@ function buildHomeRows(){
 function cardImg(it){
   return it.logo ? `<div class="cimg" style="background-image:url('${esc(it.logo)}')"></div>` : `<div class="cnoimg">${esc((it.name||'?')[0]||'?').toUpperCase()}</div>`;
 }
+// ترقية لاحقة (غير متزامنة) لصورة بطاقة Home ببوستر TMDB حقيقي أوضح وأصغر حجم
+// ملف من أيقونة بعض مزوّدي IPTV الصغيرة — فقط لو موجود فعليًا ولو إعداد TMDB
+// enrichment مفعّل. محروسة بالتحقق إن البطاقة لسا موجودة بالصفحة (لا تُحدَّث
+// بطاقة انبنت الشاشة من جديد أو غادرها المستخدم قبل ما يوصل الرد)
+async function tmdbUpgradeCardImage(item, isMovie, cardEl){
+  if(!SettingsStore.load().tmdbEnrichment) return;
+  const tmdb = await fetchTmdbExtras(item, isMovie);
+  if(!tmdb || !tmdb.poster) return;
+  if(!document.body.contains(cardEl)) return;
+  const old = cardEl.querySelector('.cimg,.cnoimg'); if(!old) return;
+  const nu=document.createElement('div'); nu.className='cimg'; nu.style.backgroundImage=`url('${esc(tmdb.poster)}')`;
+  old.replaceWith(nu);
+}
+// نفس الفكرة لكن لبطاقات الشبكة (.ltile، مستخدمة بشاشة تصفح الأفلام/المسلسلات)
+// التي تبني صورتها بعنصر <img> داخل .limg بدل خلفية CSS
+async function tmdbUpgradeTileImage(item, isMovie, tileEl){
+  if(!SettingsStore.load().tmdbEnrichment) return;
+  const tmdb = await fetchTmdbExtras(item, isMovie);
+  if(!tmdb || !tmdb.poster) return;
+  if(!document.body.contains(tileEl)) return;
+  const limg = tileEl.querySelector('.limg'); if(!limg) return;
+  limg.innerHTML = `<img src="${esc(tmdb.poster)}" loading="lazy">`;
+}
+// نسخة عامة لبطاقات "قد يعجبك أيضًا" بشاشة التفاصيل (.simc > .simg)؛ العنصر قد
+// لا يكون موجودًا أصلاً إذا ما كان عند المزوّد شعار لهاد العنصر، فهون نضيفه لو
+// TMDB فعليًا عنده بوستر، بدل ما تستمر البطاقة بدون أي صورة
+async function tmdbUpgradeCardImageInto(item, isMovie, containerEl, imgSelector){
+  if(!SettingsStore.load().tmdbEnrichment) return;
+  const tmdb = await fetchTmdbExtras(item, isMovie);
+  if(!tmdb || !tmdb.poster) return;
+  if(!document.body.contains(containerEl)) return;
+  let imgEl = containerEl.querySelector(imgSelector);
+  if(imgEl){ imgEl.style.backgroundImage = `url('${esc(tmdb.poster)}')`; }
+  else {
+    const div = document.createElement('div'); div.className=imgSelector.replace('.','');
+    div.style.backgroundImage = `url('${esc(tmdb.poster)}')`;
+    containerEl.insertBefore(div, containerEl.firstChild);
+  }
+}
 
 function renderHome(){
   $('loading').classList.add('off');
@@ -1313,6 +1383,7 @@ function renderHome(){
         const c=document.createElement('div'); c.className='card'; c.dataset.ri=ri; c.dataset.ii=ii;
         c.innerHTML = cardImg(it) + `<div class="cname">${esc(it.name)}</div>`;
         sc.appendChild(c);
+        tmdbUpgradeCardImage(it, row.id==='tm'||row.id==='rm', c);
       });
     } else if(row.kind==='genre'){
       row.items.forEach((it,ii)=>{
@@ -1364,6 +1435,16 @@ async function renderHeroFor(it, isMovie){
   if(it.logo) bg.style.backgroundImage=`url('${esc(it.logo)}')`;
   $('hero').insertBefore(bg, $('hero').firstChild);
   requestAnimationFrame(()=>bg.classList.add('on'));
+  // ترقية لاحقة ببانر TMDB حقيقي أوضح وأصغر حجم ملف (بدل أيقونة المزوّد
+  // الصغيرة اللي تبدو مشوّشة لما تتمدّد لعرض البانر الكامل)، لو متوفر فعليًا
+  if(SettingsStore.load().tmdbEnrichment){
+    fetchTmdbExtras(it, isMovie).then(tmdb=>{
+      if(myToken !== heroReqToken) return; // المستخدم انتقل لعنصر غير قبل ما يوصل الرد
+      if(!tmdb || !tmdb.backdrop) return;
+      bg.classList.remove('hbg_fallback');
+      bg.style.backgroundImage = `url('${esc(tmdb.backdrop)}')`;
+    });
+  }
 }
 async function showHeroSlide(i){
   const it = heroList[i]; if(!it) return;
@@ -2113,6 +2194,7 @@ function brVirtualRender(){
       el.innerHTML = brTileHtml(BR.list[i]);
       grid.appendChild(el);
       BR.pool[i]=el;
+      tmdbUpgradeTileImage(BR.list[i], BR.kind==='movies', el);
     }
     el.style.top=top+'px'; el.style.left=left+'px'; el.style.width=BR.tileW+'px';
   }
