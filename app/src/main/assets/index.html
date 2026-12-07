@@ -61,10 +61,13 @@
   .rscroll{display:flex;gap:14px;padding:4px 40px;overflow-x:auto;overflow-y:hidden;scroll-behavior:smooth}
   .rscroll::-webkit-scrollbar{display:none}
 
-  .card{position:relative;flex:none;width:168px;height:236px;border-radius:var(--card-r);overflow:hidden;background:#1b1d24;cursor:pointer;transition:transform .15s;border:3px solid transparent}
+  /* حجم بطاقة البوستر صُغّر من 168×236 إلى 142×200 (نفس النسبة تقريبًا) بطلب
+     صريح من المستخدم بعد مقارنته صفوف "الرائج هذا الأسبوع" بتطبيقه مع التطبيق
+     المرجعي — نفس البطاقات تُستخدم بالضبط بالهوم/الأفلام/المسلسلات */
+  .card{position:relative;flex:none;width:142px;height:200px;border-radius:var(--card-r);overflow:hidden;background:#1b1d24;cursor:pointer;transition:transform .15s;border:3px solid transparent}
   .card .cimg{position:absolute;inset:0;background-size:cover;background-position:center}
-  .card .cnoimg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;color:#54565f;background:#1b1d24}
-  .card .cname{position:absolute;left:0;right:0;bottom:0;padding:8px 8px 6px;font-size:12.5px;font-weight:600;background:linear-gradient(0deg,rgba(0,0,0,.85),transparent);line-height:1.25}
+  .card .cnoimg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#54565f;background:#1b1d24}
+  .card .cname{position:absolute;left:0;right:0;bottom:0;padding:7px 7px 5px;font-size:11.5px;font-weight:600;background:linear-gradient(0deg,rgba(0,0,0,.85),transparent);line-height:1.25}
   .card.foc{transform:scale(1.08);border-color:var(--accent);z-index:3;box-shadow:0 8px 22px rgba(0,0,0,.55)}
 
   .card.wide{width:230px}
@@ -136,7 +139,11 @@
   /* ---------------- شاشة تفاصيل الفيلم/المسلسل ---------------- */
   #detail{position:fixed;inset:0;z-index:150;background:var(--bg);overflow-y:auto;overflow-x:hidden}
   #detail.off{display:none}
-  .dethero{position:relative;width:100%;height:46vh;min-height:320px;background:#000}
+  /* ارتفاع البانر العلوي صُغّر من 46vh إلى 40vh بطلب المستخدم ليصير أكثر توازنًا
+     مع الشعار/العنوان تحته (قارن مع التطبيق المرجعي) — وهاد منفصل تمامًا عن
+     إصلاح صورة TMDB (أعلاه)، فذاك يمنع ظهور بوستر عمودي ممدود بشكل مشوّه، وهاد
+     فقط يضبط حجم المساحة نفسها */
+  .dethero{position:relative;width:100%;height:40vh;min-height:280px;background:#000}
   .dethero .dimg{position:absolute;inset:0;background-size:cover;background-position:center top}
   .dethero .dgrad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,12,16,.2) 0%,rgba(11,12,16,.55) 55%,var(--bg) 100%)}
   .detsticky{position:absolute;top:0;left:0;right:0;z-index:5;display:none;align-items:center;gap:10px;padding:20px 34px}
@@ -178,11 +185,13 @@
   .trailer .tsub{position:absolute;left:10px;right:10px;bottom:-14px;font-size:11px;color:var(--txt-dim)}
   .trailer.foc{transform:scale(1.05);border-color:var(--accent)}
 
-  .castc{flex:none;width:130px;text-align:center}
-  .castc .cph{width:96px;height:96px;border-radius:50%;margin:0 auto 10px;background-size:cover;background-position:center;background-color:#2a2d36;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#6b6f7a;border:3px solid transparent}
+  /* دوائر صور الممثلين صُغّرت شوي (130/96 -> 112/82) لتنسجم مع حجم بطاقات
+     البوستر الجديد الأصغر */
+  .castc{flex:none;width:112px;text-align:center}
+  .castc .cph{width:82px;height:82px;border-radius:50%;margin:0 auto 10px;background-size:cover;background-position:center;background-color:#2a2d36;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#6b6f7a;border:3px solid transparent}
   .castc.foc .cph{border-color:var(--accent);transform:scale(1.06)}
-  .castc .cname{font-size:13px;font-weight:700}
-  .castc .crole{font-size:11.5px;color:var(--txt-dim)}
+  .castc .cname{font-size:12px;font-weight:700}
+  .castc .crole{font-size:11px;color:var(--txt-dim)}
 
   .simc{position:relative;flex:none;width:168px;height:94px;border-radius:var(--card-r);overflow:hidden;background:#1b1d24;cursor:pointer;border:3px solid transparent}
   .simc .simg{position:absolute;inset:0;background-size:cover;background-position:center}
@@ -863,6 +872,28 @@ async function tmdbFetch(path){
     return await r.json();
   }catch(e){ return null }
 }
+// أسماء القنوات/الأفلام/المسلسلات عند كثير مزوّدي IPTV محمّلة بزوائد (بادئة لغة/
+// ترجمة متل "AR-SUBS - "، لاحقة دولة بين قوسين متل "(US)"، سنة بين قوسين...) —
+// هاي الزوائد تمنع TMDB من إيجاد تطابق صحيح بالبحث، فيضل الاسم بدون بوستر/بانر/
+// ممثلين حقيقيين (وتبقى صورة المزوّد الأصلية — غالبًا بوستر رأسي ضيق — هي الخلفية
+// الوحيدة، وتظهر مقصوصة بشكل غريب لما تتمدّد بخلفية عريضة). هاي الدالة تنضّف
+// الاسم للبحث فقط (الاسم المعروض على الشاشة ما بيتغيّر إطلاقًا).
+function tmdbCleanNameForSearch(name){
+  if(!name) return '';
+  let n = String(name);
+  // بادئة لغة/دولة بأول الاسم: "AR-SUBS - "، "AR: "، "EN-DUB | "...
+  n = n.replace(/^[A-Z]{2,10}(-SUBS|-DUB|-SUB)?\s*[:\-|]\s*/i, '');
+  // لاحقة دولة/سنة/جودة بآخر الاسم بين قوسين — ممكن توجد أكثر من وحدة ملاصقة
+  // لبعضها (متل "(2022) (US)")، فنكرر الحذف لآخر الجملة لحد ما ما يضل شي يتشال
+  let prev;
+  do{
+    prev = n;
+    n = n.replace(/\s*\((19|20)\d{2}\)\s*$/,'');
+    n = n.replace(/\s*\((US|UK|AR|FR|TR|DE|ES|IT|SA|EG)\)\s*$/i,'');
+    n = n.replace(/\s*\b(4K|FHD|HD|SD|HEVC|H265|H264)\b\s*$/i,'');
+  }while(n!==prev);
+  return n.replace(/\s{2,}/g,' ').trim();
+}
 // بحث TMDB خفيف (استدعاء /search وحيد) لجلب بوستر/بانر حقيقيين عاليي الوضوح
 // ومضغوطين مسبقًا من TMDB، يُستخدم لبطاقات القوائم/الشبكة/البانر الرئيسي —
 // بدون تحميل الممثلين/المقطع الدعائي (fetchTmdbDetails تحتها) تفاديًا لاستهلاك
@@ -871,18 +902,26 @@ async function fetchTmdbExtras(item, isMovie){
   if(item.tmdb !== undefined) return item.tmdb; // null = بحثنا قبل وما لقينا شي، نتجنب تكرار الطلب
   const year = (item.info && item.info.releasedate) ? item.info.releasedate.slice(0,4) : '';
   const kind = isMovie ? 'movie' : 'tv';
-  try{
-    const yParam = year ? `&year=${year}` : '';
-    const s = await tmdbFetch(`/search/${kind}?query=${encodeURIComponent(item.name)}${yParam}`);
-    const hit = s && s.results && s.results[0];
-    if(!hit){ item.tmdb=null; return null }
-    item.tmdb = {
-      id:hit.id,
-      poster: hit.poster_path ? (TMDB_IMG_POSTER+hit.poster_path) : '',
-      backdrop: hit.backdrop_path ? (TMDB_IMG_BACKDROP+hit.backdrop_path) : '',
-      cast:null, trailerKey:'', _detailsLoaded:false
-    };
-  }catch(e){ item.tmdb=null }
+  const cleaned = tmdbCleanNameForSearch(item.name);
+  const yParam = year ? `&year=${year}` : '';
+  async function trySearch(q){
+    if(!q) return null;
+    try{
+      const s = await tmdbFetch(`/search/${kind}?query=${encodeURIComponent(q)}${yParam}`);
+      return (s && s.results && s.results[0]) || null;
+    }catch(e){ return null }
+  }
+  // الاسم المنضّف أولًا (الأرجح يلقى تطابق)، وإذا ما لقى شي نرجع نجرب الاسم
+  // الخام كما هو (تحسّبًا لعنوان نضّفناه بالغلط)
+  let hit = await trySearch(cleaned);
+  if(!hit && cleaned!==item.name) hit = await trySearch(item.name);
+  if(!hit){ item.tmdb=null; return null }
+  item.tmdb = {
+    id:hit.id,
+    poster: hit.poster_path ? (TMDB_IMG_POSTER+hit.poster_path) : '',
+    backdrop: hit.backdrop_path ? (TMDB_IMG_BACKDROP+hit.backdrop_path) : '',
+    cast:null, trailerKey:'', _detailsLoaded:false
+  };
   return item.tmdb;
 }
 // يُستكمل فقط عند فتح شاشة التفاصيل فعليًا: ممثلين + مقطع دعائي حقيقي (يبني
