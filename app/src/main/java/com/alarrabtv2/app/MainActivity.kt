@@ -744,6 +744,36 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun saveSettings(json: String) { putS("app_settings", json) }
 
+        // لوحة المفاتيح الافتراضية (الشاشة البرمجية): فيديو حقيقي من المستخدم
+        // أظهر إنه بعد ما صار زر "فوق" يوصل منيح لصفحة الويب (إصلاح dispatchKeyEvent
+        // أعلاه)، التنقل بين حقول "إضافة اشتراك" (سيرفر/يوزر/باسورد) صار يشتغل
+        // فعلاً، لكن الحقل يوصله التركيز (`element.focus()` من الجافاسكربت) من
+        // غير ما تطلع لوحة المفاتيح على الشاشة إطلاقًا — فيبقى المستخدم شايف
+        // مؤشر الكتابة بس ما قادر يكتب فعليًا. هذا تصرّف معروف ومُوثّق بمتصفح
+        // WebView: استدعاء focus() من جافاسكربت (بعكس لمسة مستخدم حقيقية على
+        // الشاشة) غالبًا ما يفعّل InputMethodManager تلقائيًا. الحل: صفحة الويب
+        // تنادي هالدالة بشكل صريح كل ما ينتقل التركيز فعليًا لحقل نص (عبر
+        // مستمع 'focusin' بالجافاسكربت)، ونحنا نجبر ظهور اللوحة يدويًا.
+        @JavascriptInterface
+        fun showKeyboard() {
+            runOnUiThread {
+                try {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    web.requestFocus()
+                    imm.showSoftInput(web, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
+                } catch (ignored: Throwable) { }
+            }
+        }
+        @JavascriptInterface
+        fun hideKeyboard() {
+            runOnUiThread {
+                try {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    imm.hideSoftInputFromWindow(web.windowToken, 0)
+                } catch (ignored: Throwable) { }
+            }
+        }
+
         // يُستخدم من Settings -> "التحقق من تحديث" لمقارنة رقم نسخة هاد التنصيب
         // مع رقم آخر نسخة منشورة على GitHub Releases (الوسم/tag نفسه = رقم النسخة)
         @JavascriptInterface

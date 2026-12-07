@@ -615,6 +615,22 @@ function dec(b){ try{ return decodeURIComponent(escape(atob(b))) }catch(e){ retu
 function $(id){ return document.getElementById(id); }
 function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+// فيديو حقيقي من المستخدم أظهر إنه بعد ما صار زر "فوق" يوصل الصفحة منيح،
+// التنقل بالريموت بين حقول "إضافة اشتراك" صار يشتغل (مؤشر الكتابة يتحرك بين
+// الحقول)، لكن لوحة المفاتيح البرمجية (الشاشة) ما كانت تطلع إطلاقًا — لأنه
+// استدعاء `element.focus()` من الجافاسكربت (بعكس لمسة إصبع حقيقية) غالبًا ما
+// يفعّل ظهور لوحة المفاتيح تلقائيًا بمتصفح WebView. نراقب هون أي انتقال
+// تركيز حقيقي لحقل نص (أو منه) بكل الصفحة، ونطلب من الكود الأصلي يفرض ظهور/
+// إخفاء اللوحة يدويًا.
+document.addEventListener('focusin', function(e){
+  const t=e.target;
+  if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA')) N('showKeyboard');
+});
+document.addEventListener('focusout', function(e){
+  const t=e.target;
+  if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA')) N('hideKeyboard');
+});
+
 let toastT=null;
 function toast(msg,ms=2200){
   const t=$('toast'); t.textContent=msg; t.classList.add('on');
